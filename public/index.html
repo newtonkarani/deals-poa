@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deals Poa KENYA — Binding Face-to-Face Agreements</title>
+  <style>
+    :root {
+      --green-dark: #064e3b;
+      --green-mid: #047857;
+      --green-bright: #10b981;
+      --green-tint: #d1fae5;
+      --amber: #f59e0b;
+      --amber-dark: #d97706;
+      --bg: #f3f5f4;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Arial, sans-serif; }
+    body { background: var(--bg); color: var(--text); }
+
+    /* Top Brand Bar */
+    .topbar {
+      background: var(--green-dark);
+      color: #fff;
+      padding: 14px 18px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .brand-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .shield-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--amber);
+      color: var(--green-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 18px;
+    }
+    .brand-title {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+    }
+    .ke-badge {
+      background: rgba(255,255,255,0.14);
+      color: #a7f3d0;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 5px;
+      letter-spacing: 0.6px;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #ecfdf5;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+    }
+    .status-pill:hover {
+      background: rgba(255,255,255,0.2);
+    }
+    .status-pill .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      margin-right: 6px;
+    }
+    .lock-btn {
+      background: rgba(127, 29, 29, 0.45);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fecaca;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Navigation Strip */
+    .stepper {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255,255,255,0.12);
+      scrollbar-width: none;
+    }
+    .stepper::-webkit-scrollbar { display: none; }
+    .step-tab {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      color: #a7f3d0;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .step-tab.active {
+      background: var(--amber);
+      color: var(--green-dark);
+      font-weight: 700;
+    }
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-tab.active .step-num {
+      background: var(--green-dark);
+      color: var(--amber);
+    }
+
+    /* Main Container */
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 0 14px 44px;
+    }
+
+    /* Green Hero Banner */
+    .hero {
+      background: linear-gradient(145deg, #065f46 0%, #064e3b 100%);
+      color: #fff;
+      padding: 24px 20px;
+      margin: 0 -14px 20px;
+    }
+    @media (min-width: 720px) {
+      .hero {
+        margin: 18px 0 22px;
+        border-radius: 16px;
+        padding: 28px;
+      }
+    }
+    .hero h1 {
+      font-size: 26px;
+      line-height: 1.2;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .hero p {
+      color: #d1fae5;
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 18px;
+      max-width: 700px;
+    }
+    .step-badges {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      .step-badges { grid-template-columns: repeat(3, 1fr); }
+    }
+    .step-badge {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(167,243,208,0.22);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .step-badge.full-span {
+      grid-column: 1 / -1;
+    }
+    .step-badge .b-title {
+      color: var(--amber);
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 3px;
+    }
+    .step-badge .b-sub {
+      color: #ecfdf5;
+      font-size: 12px;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 20px;
+      box-shadow: 0 4px 16px rgba(6, 78, 59, 0.06);
+      margin-bottom: 18px;
+    }
+    .kyc-pill {
+      display: inline-block;
+      background: var(--green-tint);
+      color: var(--green-dark);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .card .lead {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: #eef2f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      margin-bottom: 16px;
+    }
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: var(--green-dark);
+      color: #fff;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 640px) {
+      .grid.two-col { grid-template-columns: repeat(2, 1fr); }
+    }
+    .full-span { grid-column: 1 / -1; }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1f2937;
+      margin-bottom: 5px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--green-mid);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    }
+    input[type="file"] {
+      padding: 8px;
+      background: #f9fafb;
+      font-size: 13px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .btn-gold {
+      background: var(--amber);
+      color: var(--green-dark);
+      border: none;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-gold:hover { background: var(--amber-dark); color: #fff; }
+    .btn-green {
+      background: var(--green-mid);
+      color: #fff;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-green:hover { background: var(--green-dark); }
+    .btn-outline {
+      background: #fff;
+      color: var(--green-dark);
+      border: 1px solid #cbd5e1;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .alert {
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: none;
+    }
+    .alert.ok { display: block; background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
+    .alert.err { display: block; background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
+
+    .deal-card {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 10px;
+    }
+    .deal-card h4 { font-size: 15px; margin-bottom: 4px; color: var(--green-dark); }
+    .deal-card p { font-size: 13px; color: var(--muted); }
+
+    /* Profile Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff;
+      border-radius: 16px;
+      max-width: 500px;
+      width: 100%;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.22);
+    }
+    .profile-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      gap: 12px;
+    }
+    .profile-row strong { color: #374151; }
+    .profile-row span { color: var(--text); text-align: right; word-break: break-word; }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="shield-box">🛡</div>
+          <span class="brand-title">Deals Poa</span>
+          <span class="ke-badge">KENYA</span>
+        </div>
+        <div class="top-actions">
+          <button id="profileBtn" class="status-pill" onclick="handleProfileClick()">
+            <span class="dot"></span><span id="profileBtnText">Guest (Create Account)</span>
+          </button>
+          <button class="lock-btn" title="Logout / Reset Session" onclick="logoutUser()">🗑</button>
+        </div>
+      </div>
+      <nav class="stepper">
+        <button id="navPage1" class="step-tab active" onclick="goToPage(1)">
+          <span class="step-num">1</span> Register / Login
+        </button>
+        <button id="navPage2" class="step-tab" onclick="goToPage(2)">
+          <span class="step-num">2</span> Deals & Workspace
+        </button>
+        <button class="step-tab" onclick="handleProfileClick()">
+          <span class="step-num">☺</span> My Profile
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- ==================== PAGE 1: REGISTER OR LOGIN ==================== -->
+    <div id="page1">
+      <section class="hero">
+        <h1>Binding Face-to-Face Agreements, Sealed & Protected</h1>
+        <p>Verify identity with National ID & Passport photo, draft together on one device face-to-face, seal with 2nd party credential sync, and unlock via M-Pesa.</p>
+        <div class="step-badges">
+          <div class="step-badge">
+            <div class="b-title">Step 1</div>
+            <div class="b-sub">KYC Account</div>
+          </div>
+          <div class="step-badge">
+            <div class="b-title">Step 2</div>
+            <div class="b-sub">Strict Terms</div>
+          </div>
+          <div class="step-badge">
+            <div class="b-title">Step 3</div>
+            <div class="b-sub">1-Device Draft</div>
+          </div>
+          <div class="step-badge">
+            <div class="b-title">Step 4</div>
+            <div class="b-sub">Seal & 2nd Sync</div>
+          </div>
+          <div class="step-badge full-span">
+            <div class="b-title">Step 5</div>
+            <div class="b-sub">KES 200 / 3,000</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="kyc-pill">IDENTITY & KYC VERIFICATION</div>
+        <h2 id="authHeading">Create an Account</h2>
+        <p id="authSubtext" class="lead">All fields below are required to verify parties before drafting or sealing any deal on Deals Poa.</p>
+
+        <div class="mode-switch">
+          <button id="modeRegisterBtn" class="mode-btn active" onclick="setAuthMode('register')">Register</button>
+          <button id="modeLoginBtn" class="mode-btn" onclick="setAuthMode('login')">Login</button>
+        </div>
+
+        <!-- REGISTER FORM -->
+        <div id="registerForm">
+          <div class="grid two-col">
+            <div>
+              <label for="full_name">Full Name</label>
+              <input id="full_name" type="text" placeholder="Newton Karani" />
+            </div>
+            <div>
+              <label for="username">Username</label>
+              <input id="username" type="text" placeholder="newtonkarani" />
+            </div>
+            <div>
+              <label for="email">Email Address</label>
+              <input id="email" type="email" placeholder="karaninewton3@gmail.com" />
+            </div>
+            <div>
+              <label for="dob">Date of Birth</label>
+              <input id="dob" type="date" />
+            </div>
+            <div>
+              <label for="sex">Sex</label>
+              <select id="sex">
+                <option value="">Select sex...</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="home_address">Home Address</label>
+              <input id="home_address" type="text" placeholder="Kiirua, Meru County" />
+            </div>
+            <div>
+              <label for="password">Password</label>
+              <input id="password" type="password" placeholder="Create a password" />
+            </div>
+            <div>
+              <label for="passport_photo">Passport Photo</label>
+              <input id="passport_photo" type="file" accept="image/*" />
+            </div>
+            <div class="full-span">
+              <label for="id_photo">National ID Photo</label>
+              <input id="id_photo" type="file" accept="image/*" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-gold" onclick="registerAccount()">Register & Continue</button>
+            <button class="btn-outline" onclick="setAuthMode('login')">Already have an account? Login</button>
+          </div>
+        </div>
+
+        <!-- LOGIN FORM -->
+        <div id="loginForm" class="hidden">
+          <div class="grid two-col">
+            <div>
+              <label for="login_identifier">Email or Username</label>
+              <input id="login_identifier" type="text" placeholder="karaninewton3@gmail.com" />
+            </div>
+            <div>
+              <label for="login_password">Password</label>
+              <input id="login_password" type="password" placeholder="Enter your password" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-green" onclick="loginAccount()">Login to Deals Poa</button>
+            <button class="btn-outline" onclick="setAuthMode('register')">Need an account? Register</button>
+          </div>
+        </div>
+
+        <div id="authAlert" class="alert"></div>
+      </section>
+    </div>
+
+    <!-- ==================== PAGE 2: WORKSPACE & DEALS ==================== -->
+    <div id="page2" class="hidden">
+      <section class="card" style="margin-top: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <div class="kyc-pill">DEALS POA WORKSPACE</div>
+            <h2>Agreements & Deals</h2>
+            <p class="lead" style="margin-bottom:0;">Draft agreements, review rules, and manage your Deals Poa account.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn-outline" onclick="openProfileModal()">View Profile Details</button>
+            <button class="btn-outline" onclick="goToPage(1)">Switch / Register Account</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="kyc-pill">1-DEVICE DRAFT</div>
+        <h2>Create a Deal</h2>
+        <div class="grid two-col">
+          <div>
+            <label for="deal_title">Deal Title</label>
+            <input id="deal_title" type="text" placeholder="Equipment Supply Agreement" />
+          </div>
+          <div>
+            <label for="deal_amount">Amount (KES)</label>
+            <input id="deal_amount" type="number" placeholder="15000" />
+          </div>
+        </div>
+        <div style="margin-bottom: 14px;">
+          <label for="deal_terms">Agreement Terms</label>
+          <textarea id="deal_terms" rows="3" placeholder="Enter deliverables, deadlines, and terms..."></textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn-green" onclick="createDeal()">Create Deal</button>
+          <button class="btn-outline" onclick="loadDeals()">Refresh Deals</button>
+        </div>
+        <div id="dealAlert" class="alert"></div>
+
+        <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border);" />
+        <h3 style="font-size: 18px; margin-bottom: 6px;">Your Deals</h3>
+        <div id="dealsList">Loading deals...</div>
+      </section>
+
+      <section class="card">
+        <div class="kyc-pill">STRICT TERMS</div>
+        <h2>Face-to-Face Agreement Rules</h2>
+        <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and confirm details before sealing.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== PROFILE DETAILS MODAL ==================== -->
+  <div id="profileModal" class="modal-backdrop" onclick="if(event.target===this) closeProfileModal()">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div class="kyc-pill" style="margin:0;">ACCOUNT PROFILE</div>
+        <button class="btn-outline" style="padding:6px 12px;" onclick="closeProfileModal()">Close</button>
+      </div>
+      <h3 style="font-size:20px; margin-bottom:12px;" id="profTitle">Account Details</h3>
+      <div id="profileDetails"></div>
+      <div class="btn-row" style="margin-top:16px;">
+        <button class="btn-green" onclick="closeProfileModal(); goToPage(2);">Go to Deals</button>
+        <button class="btn-outline" onclick="logoutUser(); closeProfileModal();">Logout</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = '/api';
+    let authToken = localStorage.getItem('dealsPoaToken') || '';
+    let currentUser = JSON.parse(localStorage.getItem('dealsPoaUser') || 'null');
+
+    function setAuthMode(mode) {
+      const isReg = mode === 'register';
+      document.getElementById('registerForm').classList.toggle('hidden', !isReg);
+      document.getElementById('loginForm').classList.toggle('hidden', isReg);
+      document.getElementById('modeRegisterBtn').classList.toggle('active', isReg);
+      document.getElementById('modeLoginBtn').classList.toggle('active', !isReg);
+      document.getElementById('authHeading').textContent = isReg ? 'Create an Account' : 'Login to Your Account';
+      document.getElementById('authSubtext').textContent = isReg
+        ? 'All fields below are required to verify parties before drafting or sealing any deal on Deals Poa.'
+        : 'Enter your email or username and password to access your Deals Poa workspace.';
+      document.getElementById('authAlert').className = 'alert';
+    }
+
+    function goToPage(pageNum) {
+      document.getElementById('page1').classList.toggle('hidden', pageNum !== 1);
+      document.getElementById('page2').classList.toggle('hidden', pageNum !== 2);
+      document.getElementById('navPage1').classList.toggle('active', pageNum === 1);
+      document.getElementById('navPage2').classList.toggle('active', pageNum === 2);
+      if (pageNum === 2) loadDeals();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showAlert(id, msg, isError = false) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'alert ' + (isError ? 'err' : 'ok');
+    }
+
+    function syncUI() {
+      const label = currentUser?.full_name || currentUser?.username || (authToken ? 'Verified Account' : 'Guest (Create Account)');
+      document.getElementById('profileBtnText').textContent = label;
+    }
+
+    function saveSession(token, user) {
+      authToken = token || '';
+      currentUser = user || null;
+      if (authToken) localStorage.setItem('dealsPoaToken', authToken);
+      else localStorage.removeItem('dealsPoaToken');
+      if (currentUser) localStorage.setItem('dealsPoaUser', JSON.stringify(currentUser));
+      else localStorage.removeItem('dealsPoaUser');
+      syncUI();
+    }
+
+    function handleProfileClick() {
+      if (!authToken && !currentUser) {
+        goToPage(1);
+        setAuthMode('login');
+        showAlert('authAlert', 'Please register or log in first to view your profile details.');
+        return;
+      }
+      openProfileModal();
+    }
+
+    function openProfileModal() {
+      const u = currentUser || {};
+      document.getElementById('profTitle').textContent = u.full_name || u.username || 'Account Profile';
+      const rows = [
+        ['Full Name', u.full_name || '—'],
+        ['Username', u.username || '—'],
+        ['Email', u.email || '—'],
+        ['Date of Birth', u.dob || '—'],
+        ['Sex', u.sex || '—'],
+        ['Home Address', u.home_address || '—'],
+        ['Plan Type', u.plan_type || 'NONE']
+      ];
+      document.getElementById('profileDetails').innerHTML = rows
+        .map(([k, v]) => `<div class="profile-row"><strong>${k}</strong><span>${v}</span></div>`)
+        .join('');
+      document.getElementById('profileModal').classList.add('open');
+    }
+
+    function closeProfileModal() {
+      document.getElementById('profileModal').classList.remove('open');
+    }
+
+    async function registerAccount() {
+      const formData = new FormData();
+      formData.append('email', document.getElementById('email').value.trim());
+      formData.append('full_name', document.getElementById('full_name').value.trim());
+      formData.append('username', document.getElementById('username').value.trim());
+      formData.append('dob', document.getElementById('dob').value);
+      formData.append('sex', document.getElementById('sex').value);
+      formData.append('home_address', document.getElementById('home_address').value.trim());
+      formData.append('password', document.getElementById('password').value);
+
+      const passport = document.getElementById('passport_photo').files[0];
+      const idPhoto = document.getElementById('id_photo').files[0];
+      if (passport) formData.append('passport_photo', passport);
+      if (idPhoto) formData.append('id_photo', idPhoto);
+
+      try {
+        const res = await fetch(`${API_BASE}/auth/register`, {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) return showAlert('authAlert', data.error || data.message || 'Registration failed.', true);
+
+        const fallbackUser = {
+          full_name: document.getElementById('full_name').value.trim(),
+          username: document.getElementById('username').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          dob: document.getElementById('dob').value,
+          sex: document.getElementById('sex').value,
+          home_address: document.getElementById('home_address').value.trim(),
+          plan_type: 'NONE'
+        };
+        saveSession(data.token || authToken, data.user || fallbackUser);
+        goToPage(2);
+      } catch (err) {
+        showAlert('authAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function loginAccount() {
+      const identifier = document.getElementById('login_identifier').value.trim();
+      const password = document.getElementById('login_password').value;
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: identifier, username: identifier, identifier, password })
+        });
+        const data = await res.json();
+        if (!res.ok) return showAlert('authAlert', data.error || data.message || 'Login failed.', true);
+
+        saveSession(data.token || authToken, data.user || { email: identifier, username: identifier });
+        goToPage(2);
+      } catch (err) {
+        showAlert('authAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    function logoutUser() {
+      saveSession('', null);
+      goToPage(1);
+      showAlert('authAlert', 'Logged out.');
+    }
+
+    async function createDeal() {
+      const payload = {
+        title: document.getElementById('deal_title').value.trim(),
+        amount: Number(document.getElementById('deal_amount').value),
+        terms: document.getElementById('deal_terms').value.trim()
+      };
+      try {
+        const res = await fetch(`${API_BASE}/deals`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return showAlert('dealAlert', data.error || data.message || 'Could not create deal.', true);
+        showAlert('dealAlert', 'Deal created successfully.');
+        loadDeals();
+      } catch (err) {
+        showAlert('dealAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function loadDeals() {
+      const list = document.getElementById('dealsList');
+      try {
+        const res = await fetch(`${API_BASE}/deals`, {
+          headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          list.innerHTML = `<p style="color:#6b7280;font-size:13px;">${data.error || data.message || 'Unable to load deals.'}</p>`;
+          return;
+        }
+        const deals = Array.isArray(data) ? data : (data.deals || []);
+        if (!deals.length) {
+          list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No deals created yet.</p>';
+          return;
+        }
+        list.innerHTML = deals.map(d => `
+          <div class="deal-card">
+            <h4>${d.title || 'Untitled Deal'} — KES ${d.amount ?? 0}</h4>
+            <p>${d.terms || 'No terms specified.'}</p>
+          </div>
+        `).join('');
+      } catch (err) {
+        list.innerHTML = `<p style="color:#6b7280;font-size:13px;">Error loading deals: ${err.message}</p>`;
+      }
+    }
+
+    syncUI();
+    if (authToken) {
+      goToPage(2);
+    }
+  </script>
+</body>
+</html>
