@@ -9,6 +9,7 @@ const fs = require('fs');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'deals-poa-kenya-secret-key-2026';
+const PENDING_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 // Resolve persistent data directory safely (avoids /data permission errors if unmounted)
 const DEFAULT_DATA_DIR = __dirname;
@@ -96,6 +97,7 @@ db.serialize(() => {
       status TEXT DEFAULT 'ON',
       payment_status TEXT DEFAULT 'PENDING',
       mpesa_checkout_id TEXT,
+      created_at_ms INTEGER,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -105,7 +107,57 @@ db.serialize(() => {
   db.run(`ALTER TABLE deals ADD COLUMN document_file TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN document_name TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN mpesa_checkout_id TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN created_at_ms INTEGER`, () => {});
+
+  // Backfill created_at_ms for existing rows if missing
+  db.run(`UPDATE deals SET created_at_ms = (strftime('%s', created_at) * 1000) WHERE created_at_ms IS NULL`, () => {});
 });
+
+function removeUploadedFileIfPresent(documentFilePath) {
+  if (!documentFilePath || typeof documentFilePath !== 'string') return;
+  const baseName = path.basename(documentFilePath);
+  const fullPath = path.join(DEALS_FILES_DIR, baseName);
+  fs.unlink(fullPath, () => {});
+}
+
+// Deletes unpaid PENDING deals older than 30 minutes along with attached files
+function purgeExpiredPendingDeals(callback) {
+  const cutoffMs = Date.now() - PENDING_TTL_MS;
+  db.all(
+    `SELECT id, document_file FROM deals WHERE payment_status = 'PENDING' AND COALESCE(created_at_ms, 0) <= ?`,
+    [cutoffMs],
+    (err, expiredRows) => {
+      if (err) {
+        if (callback) callback(err);
+        return;
+      }
+      if (!expiredRows || expiredRows.length === 0) {
+        if (callback) callback(null, 0);
+        return;
+      }
+
+      for (const row of expiredRows) {
+        removeUploadedFileIfPresent(row.document_file);
+      }
+
+      const placeholders = expiredRows.map(() => '?').join(',');
+      const ids = expiredRows.map((r) => r.id);
+
+      db.run(`DELETE FROM deals WHERE id IN (${placeholders})`, ids, (delErr) => {
+        if (callback) callback(delErr, expiredRows.length);
+      });
+    }
+  );
+}
+
+// Run cleanup every 60 seconds
+setInterval(() => {
+  purgeExpiredPendingDeals((err, count) => {
+    if (!err && count > 0) {
+      console.log(`Purged ${count} expired PENDING deal(s) after 30 minutes.`);
+    }
+  });
+}, 60 * 1000);
 
 // JWT Auth Middleware
 function authenticateToken(req, res, next) {
@@ -268,8 +320,10 @@ app.post('/api/auth/login', (req, res) => {
   );
 });
 
-// Create a Deal from the Workspace Draft form
+// Create a Deal from the Workspace Draft form (expires in 30 mins if unpaid)
 app.post('/api/deals', authenticateToken, (req, res) => {
+  purgeExpiredPendingDeals();
+
   const cleanTitle = (req.body.title || '').trim();
   const cleanTerms = (req.body.terms || '').trim();
   const numericAmount = Math.round(Number(req.body.amount));
@@ -278,7 +332,8 @@ app.post('/api/deals', authenticateToken, (req, res) => {
     return res.status(400).json({ error: 'Deal title, valid amount (KES), and agreement terms are required.' });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  const today = new Date(nowMs).toISOString().slice(0, 10);
   const formattedBody = `[${cleanTitle} | Amount: KES ${numericAmount}]\n${cleanTerms}`;
 
   db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (err, creator) => {
@@ -290,8 +345,8 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       INSERT INTO deals (
         party1_id, party1_name, party1_email, party1_id_number, party1_date,
         party2_id, party2_name, party2_email, party2_id_number, party2_date,
-        body, amount, status, payment_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', 'PENDING')
+        body, amount, status, payment_status, created_at_ms
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', 'PENDING', ?)
     `;
 
     db.run(
@@ -299,20 +354,21 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       [
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
-        formattedBody, numericAmount
+        formattedBody, numericAmount, nowMs
       ],
       function (insertErr) {
         if (insertErr) return res.status(500).json({ error: insertErr.message });
 
         res.status(201).json({
-          message: 'Deal created successfully.',
+          message: 'Deal created. Complete M-Pesa payment within 30 minutes or it will be removed automatically.',
           deal: {
             id: this.lastID,
             title: cleanTitle,
             amount: numericAmount,
             terms: cleanTerms,
             status: 'ON',
-            payment_status: 'PENDING'
+            payment_status: 'PENDING',
+            expires_at_ms: nowMs + PENDING_TTL_MS
           }
         });
       }
@@ -320,83 +376,52 @@ app.post('/api/deals', authenticateToken, (req, res) => {
   });
 });
 
-// Upload Deal Document or Scanned/Photographed Paper Agreement
+// Upload Deal Document or Scanned/Photographed Paper Agreement (expires in 30 mins if unpaid)
 app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal_file'), (req, res) => {
+  purgeExpiredPendingDeals();
+
   if (!req.file) {
     return res.status(400).json({ error: 'Please choose a document or take a photo first.' });
   }
 
-  const requestedDealId = req.body.deal_id ? Number(req.body.deal_id) : null;
   const fileUrl = `/uploads/deals/${req.file.filename}`;
   const originalName = req.file.originalname;
+  const nowMs = Date.now();
+  const today = new Date(nowMs).toISOString().slice(0, 10);
 
-  const attachToDeal = (dealRow) => {
-    if (!dealRow) {
-      return res.status(404).json({ error: 'Target deal not found.' });
-    }
-    if (dealRow.party1_id !== req.user.id && dealRow.party2_id !== req.user.id) {
-      return res.status(403).json({ error: 'You do not have permission to attach files to this deal.' });
+  db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (uErr, creator) => {
+    if (uErr || !creator) {
+      removeUploadedFileIfPresent(fileUrl);
+      return res.status(404).json({ error: 'Account not found.' });
     }
 
     db.run(
-      'UPDATE deals SET document_file = ?, document_name = ? WHERE id = ?',
-      [fileUrl, originalName, dealRow.id],
-      (updateErr) => {
-        if (updateErr) return res.status(500).json({ error: updateErr.message });
-        res.json({
-          message: `Uploaded "${originalName}" to Deal #${dealRow.id}.`,
-          deal_id: dealRow.id,
+      `INSERT INTO deals (
+        party1_id, party1_name, party1_email, party1_id_number, party1_date,
+        party2_id, party2_name, party2_email, party2_id_number, party2_date,
+        body, amount, document_file, document_name, status, payment_status, created_at_ms
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ON', 'PENDING', ?)`,
+      [
+        creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
+        creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
+        `[Uploaded Agreement | ${originalName}]\nAttached signed/written deal file.`,
+        fileUrl, originalName, nowMs
+      ],
+      function (insErr) {
+        if (insErr) {
+          removeUploadedFileIfPresent(fileUrl);
+          return res.status(500).json({ error: insErr.message });
+        }
+        res.status(201).json({
+          message: `Uploaded "${originalName}". Pay via M-Pesa within 30 minutes or this upload will be removed.`,
+          deal_id: this.lastID,
           document_file: fileUrl,
-          document_name: originalName
+          document_name: originalName,
+          expires_at_ms: nowMs + PENDING_TTL_MS
         });
       }
     );
-  };
-
-  if (requestedDealId) {
-    db.get('SELECT * FROM deals WHERE id = ?', [requestedDealId], (err, dealRow) => {
-      if (err) return res.status(500).json({ error: err.message });
-      attachToDeal(dealRow);
-    });
-  } else {
-    // Attach to the user's latest deal, or create a draft record if none exists yet
-    db.get(
-      'SELECT * FROM deals WHERE party1_id = ? OR party2_id = ? ORDER BY id DESC LIMIT 1',
-      [req.user.id, req.user.id],
-      (err, latestDeal) => {
-        if (err) return res.status(500).json({ error: err.message });
-        if (latestDeal) return attachToDeal(latestDeal);
-
-        const today = new Date().toISOString().slice(0, 10);
-        db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (uErr, creator) => {
-          if (uErr || !creator) return res.status(404).json({ error: 'Account not found.' });
-
-          db.run(
-            `INSERT INTO deals (
-              party1_id, party1_name, party1_email, party1_id_number, party1_date,
-              party2_id, party2_name, party2_email, party2_id_number, party2_date,
-              body, amount, document_file, document_name, status, payment_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ON', 'PENDING')`,
-            [
-              creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
-              creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
-              `[Uploaded Agreement | ${originalName}]\nAttached signed/written deal file.`,
-              fileUrl, originalName
-            ],
-            function (insErr) {
-              if (insErr) return res.status(500).json({ error: insErr.message });
-              res.status(201).json({
-                message: `Uploaded "${originalName}" and saved to a new deal draft.`,
-                deal_id: this.lastID,
-                document_file: fileUrl,
-                document_name: originalName
-              });
-            }
-          );
-        });
-      }
-    );
-  }
+  });
 });
 
 // Trigger M-Pesa STK Push for a Deal (e.g. KES 200 or KES 3,000)
@@ -497,16 +522,22 @@ app.post('/api/mpesa/callback', (req, res) => {
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
 
-// Get All Deals for Logged-In User
+// Get All Active (Non-Expired) Deals for Logged-In User
 app.get('/api/deals', authenticateToken, (req, res) => {
-  db.all(
-    'SELECT * FROM deals WHERE party1_id = ? OR party2_id = ? ORDER BY id DESC',
-    [req.user.id, req.user.id],
-    (err, rows) => {
-      if (err) return res.status(500).json({ error: err.message });
-      res.json({ deals: rows || [] });
+  purgeExpiredPendingDeals((purgeErr) => {
+    if (purgeErr) {
+      console.error('Error purging expired pending deals:', purgeErr.message);
     }
-  );
+
+    db.all(
+      'SELECT * FROM deals WHERE party1_id = ? OR party2_id = ? ORDER BY id DESC',
+      [req.user.id, req.user.id],
+      (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ deals: rows || [], pendingTtlMinutes: 30 });
+      }
+    );
+  });
 });
 
 // Fallback to frontend SPA
