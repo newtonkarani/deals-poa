@@ -376,7 +376,13 @@
       margin-top: 10px;
     }
     .deal-card h4 { font-size: 15px; margin-bottom: 4px; color: var(--green-dark); }
-    .deal-card p { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .deal-card p { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .expiry-note {
+      font-size: 12px;
+      font-weight: 700;
+      color: #b45309;
+      margin-bottom: 8px;
+    }
     .doc-link {
       display: inline-block;
       font-size: 12px;
@@ -582,7 +588,7 @@
           <div>
             <div class="kyc-pill">DEALS POA WORKSPACE</div>
             <h2>Agreements & Deals</h2>
-            <p class="lead" style="margin-bottom:0;">Draft agreements, upload documents or photos of written agreements, and pay via M-Pesa.</p>
+            <p class="lead" style="margin-bottom:0;">Unpaid drafted or uploaded deals stay PENDING for 30 minutes before automatic removal.</p>
           </div>
           <div class="btn-row">
             <button class="btn-outline" onclick="openProfileModal()">View Profile Details</button>
@@ -592,7 +598,7 @@
       </section>
 
       <section class="card">
-        <div class="kyc-pill">1-DEVICE DRAFT</div>
+        <div class="kyc-pill">1-DEVICE DRAFT · 30-MIN PENDING WINDOW</div>
         <h2>Create a Deal</h2>
         <div class="grid two-col">
           <div>
@@ -627,7 +633,7 @@
       <section class="card">
         <div class="kyc-pill">STRICT TERMS</div>
         <h2>Face-to-Face Agreement Rules</h2>
-        <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and confirm details before sealing.</p>
+        <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and complete payment within 30 minutes of drafting or uploading.</p>
       </section>
     </div>
   </main>
@@ -650,8 +656,10 @@
 
   <script>
     const API_BASE = '/api';
+    const PENDING_TTL_MS = 30 * 60 * 1000;
     let authToken = localStorage.getItem('dealsPoaToken') || '';
     let currentUser = JSON.parse(localStorage.getItem('dealsPoaUser') || 'null');
+    let cachedDeals = [];
 
     function setAuthMode(mode) {
       const isReg = mode === 'register';
@@ -828,6 +836,10 @@
         ? d.body.match(/^\[(.+?)\s*\|\s*Amount:\s*KES\s*([\d.]+)\]\s*\n([\s\S]*)$/i)
         : null;
 
+      const createdMs = Number(d.created_at_ms) || (d.created_at ? Date.parse(d.created_at.replace(' ', 'T') + 'Z') : Date.now());
+      const expiresAtMs = createdMs + PENDING_TTL_MS;
+      const remainingMs = Math.max(0, expiresAtMs - Date.now());
+
       return {
         id: d.id,
         title: d.title || (match ? match[1].trim() : 'Untitled Deal'),
@@ -836,9 +848,69 @@
         status: d.status || 'ON',
         paymentStatus: d.payment_status || 'PENDING',
         documentFile: d.document_file || '',
-        documentName: d.document_name || 'Attached Deal File'
+        documentName: d.document_name || 'Attached Deal File',
+        remainingMs
       };
     }
+
+    function formatRemaining(ms) {
+      const totalSec = Math.ceil(ms / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return `${mins}m ${String(secs).padStart(2, '0')}s left to pay`;
+    }
+
+    function renderDealsList() {
+      const list = document.getElementById('dealsList');
+      const activeDeals = cachedDeals.filter((raw) => {
+        const d = parseDealDisplay(raw);
+        return !(d.paymentStatus === 'PENDING' && d.remainingMs <= 0);
+      });
+
+      if (!activeDeals.length) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No active deals. Draft or upload a deal and pay within 30 minutes to keep it.</p>';
+        return;
+      }
+
+      list.innerHTML = activeDeals.map((raw) => {
+        const d = parseDealDisplay(raw);
+        const suggestedPay = d.amount > 0 ? d.amount : 200;
+        const countdownHtml = d.paymentStatus === 'PENDING'
+          ? `<div class="expiry-note">⏳ Unpaid PENDING expires in ${formatRemaining(d.remainingMs)}</div>`
+          : '';
+
+        return `
+          <div class="deal-card">
+            <h4>${d.title} — KES ${d.amount} (${d.status} · ${d.paymentStatus})</h4>
+            <p>${d.terms}</p>
+            ${countdownHtml}
+            ${d.documentFile ? `<a class="doc-link" href="${d.documentFile}" target="_blank">📎 View Uploaded Deal File: ${d.documentName}</a>` : ''}
+            <div class="mpesa-bar">
+              <input id="mpesa_phone_${d.id}" type="tel" placeholder="07XXXXXXXX / 2547..." />
+              <input id="mpesa_amt_${d.id}" type="number" min="1" value="${suggestedPay}" title="Amount (KES)" />
+              <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id}, ${suggestedPay})">Pay via M-Pesa</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Tick countdowns every second and remove expired unpaid deals automatically
+    setInterval(() => {
+      if (!cachedDeals.length) return;
+      const hadExpired = cachedDeals.some((raw) => {
+        const d = parseDealDisplay(raw);
+        return d.paymentStatus === 'PENDING' && d.remainingMs <= 0;
+      });
+      cachedDeals = cachedDeals.filter((raw) => {
+        const d = parseDealDisplay(raw);
+        return !(d.paymentStatus === 'PENDING' && d.remainingMs <= 0);
+      });
+      if (hadExpired) {
+        showAlert('dealAlert', 'An unpaid PENDING deal/upload expired after 30 minutes and was removed.', true);
+      }
+      renderDealsList();
+    }, 1000);
 
     async function createDeal() {
       const titleInput = document.getElementById('deal_title');
@@ -866,7 +938,7 @@
         titleInput.value = '';
         amountInput.value = '';
         termsInput.value = '';
-        showAlert('dealAlert', 'Deal created successfully.');
+        showAlert('dealAlert', data.message || 'Deal created. Pay within 30 minutes before it expires.');
         loadDeals();
       } catch (err) {
         showAlert('dealAlert', 'Network error: ' + err.message, true);
@@ -914,27 +986,8 @@
           list.innerHTML = `<p style="color:#6b7280;font-size:13px;">${data.error || data.message || 'Unable to load deals.'}</p>`;
           return;
         }
-        const deals = Array.isArray(data) ? data : (data.deals || []);
-        if (!deals.length) {
-          list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No deals created yet.</p>';
-          return;
-        }
-        list.innerHTML = deals.map(raw => {
-          const d = parseDealDisplay(raw);
-          const suggestedPay = d.amount > 0 ? d.amount : 200;
-          return `
-            <div class="deal-card">
-              <h4>${d.title} — KES ${d.amount} (${d.status} · ${d.paymentStatus})</h4>
-              <p>${d.terms}</p>
-              ${d.documentFile ? `<a class="doc-link" href="${d.documentFile}" target="_blank">📎 View Uploaded Deal File: ${d.documentName}</a>` : ''}
-              <div class="mpesa-bar">
-                <input id="mpesa_phone_${d.id}" type="tel" placeholder="07XXXXXXXX / 2547..." />
-                <input id="mpesa_amt_${d.id}" type="number" min="1" value="${suggestedPay}" title="Amount (KES)" />
-                <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id}, ${suggestedPay})">Pay via M-Pesa</button>
-              </div>
-            </div>
-          `;
-        }).join('');
+        cachedDeals = Array.isArray(data) ? data : (data.deals || []);
+        renderDealsList();
       } catch (err) {
         list.innerHTML = `<p style="color:#6b7280;font-size:13px;">Error loading deals: ${err.message}</p>`;
       }
