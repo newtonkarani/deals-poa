@@ -14,10 +14,12 @@ const JWT_SECRET = process.env.JWT_SECRET || 'deals-poa-kenya-secret-key-2026';
 const DEFAULT_DATA_DIR = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DEFAULT_DATA_DIR;
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const DEALS_FILES_DIR = path.join(UPLOADS_DIR, 'deals');
 const DB_PATH = path.join(DATA_DIR, 'dealspoa.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(DEALS_FILES_DIR, { recursive: true });
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -25,14 +27,27 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 // Multer storage for KYC uploads
-const storage = multer.diskStorage({
+const kycStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => {
     const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
     cb(null, `${Date.now()}-${safeName}`);
   }
 });
-const upload = multer({ storage });
+const upload = multer({ storage: kycStorage });
+
+// Multer storage for deal agreements / scanned paper photos
+const dealFileStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, DEALS_FILES_DIR),
+  filename: (req, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `deal-${Date.now()}-${safeName}`);
+  }
+});
+const uploadDealFile = multer({
+  storage: dealFileStorage,
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
 
 // Initialize SQLite Database
 const db = new sqlite3.Database(DB_PATH, (err) => {
@@ -75,11 +90,21 @@ db.serialize(() => {
       party2_id_number TEXT,
       party2_date TEXT,
       body TEXT NOT NULL,
+      amount INTEGER DEFAULT 0,
+      document_file TEXT,
+      document_name TEXT,
       status TEXT DEFAULT 'ON',
       payment_status TEXT DEFAULT 'PENDING',
+      mpesa_checkout_id TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Safe column additions for existing databases
+  db.run(`ALTER TABLE deals ADD COLUMN amount INTEGER DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN document_file TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN document_name TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN mpesa_checkout_id TEXT`, () => {});
 });
 
 // JWT Auth Middleware
@@ -98,6 +123,38 @@ function authenticateToken(req, res, next) {
     req.user = decoded;
     next();
   });
+}
+
+function normalizeKenyaPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.startsWith('254') && digits.length === 12) return digits;
+  if (digits.startsWith('0') && digits.length === 10) return '254' + digits.slice(1);
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) return '254' + digits;
+  return null;
+}
+
+async function getDarajaAccessToken() {
+  const key = process.env.MPESA_CONSUMER_KEY;
+  const secret = process.env.MPESA_CONSUMER_SECRET;
+  const env = (process.env.MPESA_ENV || 'sandbox').toLowerCase();
+
+  if (!key || !secret) {
+    throw new Error('M-Pesa API keys are not configured yet on the server (MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET).');
+  }
+
+  const baseUrl = env === 'live' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  const auth = Buffer.from(`${key}:${secret}`).toString('base64');
+
+  const response = await fetch(`${baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
+    method: 'GET',
+    headers: { Authorization: `Basic ${auth}` }
+  });
+
+  const data = await response.json();
+  if (!response.ok || !data.access_token) {
+    throw new Error(data.error_description || data.errorMessage || 'Failed to get M-Pesa access token.');
+  }
+  return { token: data.access_token, baseUrl };
 }
 
 // Health check
@@ -215,7 +272,7 @@ app.post('/api/auth/login', (req, res) => {
 app.post('/api/deals', authenticateToken, (req, res) => {
   const cleanTitle = (req.body.title || '').trim();
   const cleanTerms = (req.body.terms || '').trim();
-  const numericAmount = Number(req.body.amount);
+  const numericAmount = Math.round(Number(req.body.amount));
 
   if (!cleanTitle || !cleanTerms || Number.isNaN(numericAmount) || numericAmount <= 0) {
     return res.status(400).json({ error: 'Deal title, valid amount (KES), and agreement terms are required.' });
@@ -233,8 +290,8 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       INSERT INTO deals (
         party1_id, party1_name, party1_email, party1_id_number, party1_date,
         party2_id, party2_name, party2_email, party2_id_number, party2_date,
-        body, status, payment_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', 'PENDING')
+        body, amount, status, payment_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', 'PENDING')
     `;
 
     db.run(
@@ -242,7 +299,7 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       [
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
-        formattedBody
+        formattedBody, numericAmount
       ],
       function (insertErr) {
         if (insertErr) return res.status(500).json({ error: insertErr.message });
@@ -261,6 +318,183 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       }
     );
   });
+});
+
+// Upload Deal Document or Scanned/Photographed Paper Agreement
+app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal_file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Please choose a document or take a photo first.' });
+  }
+
+  const requestedDealId = req.body.deal_id ? Number(req.body.deal_id) : null;
+  const fileUrl = `/uploads/deals/${req.file.filename}`;
+  const originalName = req.file.originalname;
+
+  const attachToDeal = (dealRow) => {
+    if (!dealRow) {
+      return res.status(404).json({ error: 'Target deal not found.' });
+    }
+    if (dealRow.party1_id !== req.user.id && dealRow.party2_id !== req.user.id) {
+      return res.status(403).json({ error: 'You do not have permission to attach files to this deal.' });
+    }
+
+    db.run(
+      'UPDATE deals SET document_file = ?, document_name = ? WHERE id = ?',
+      [fileUrl, originalName, dealRow.id],
+      (updateErr) => {
+        if (updateErr) return res.status(500).json({ error: updateErr.message });
+        res.json({
+          message: `Uploaded "${originalName}" to Deal #${dealRow.id}.`,
+          deal_id: dealRow.id,
+          document_file: fileUrl,
+          document_name: originalName
+        });
+      }
+    );
+  };
+
+  if (requestedDealId) {
+    db.get('SELECT * FROM deals WHERE id = ?', [requestedDealId], (err, dealRow) => {
+      if (err) return res.status(500).json({ error: err.message });
+      attachToDeal(dealRow);
+    });
+  } else {
+    // Attach to the user's latest deal, or create a draft record if none exists yet
+    db.get(
+      'SELECT * FROM deals WHERE party1_id = ? OR party2_id = ? ORDER BY id DESC LIMIT 1',
+      [req.user.id, req.user.id],
+      (err, latestDeal) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (latestDeal) return attachToDeal(latestDeal);
+
+        const today = new Date().toISOString().slice(0, 10);
+        db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (uErr, creator) => {
+          if (uErr || !creator) return res.status(404).json({ error: 'Account not found.' });
+
+          db.run(
+            `INSERT INTO deals (
+              party1_id, party1_name, party1_email, party1_id_number, party1_date,
+              party2_id, party2_name, party2_email, party2_id_number, party2_date,
+              body, amount, document_file, document_name, status, payment_status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ON', 'PENDING')`,
+            [
+              creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
+              creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
+              `[Uploaded Agreement | ${originalName}]\nAttached signed/written deal file.`,
+              fileUrl, originalName
+            ],
+            function (insErr) {
+              if (insErr) return res.status(500).json({ error: insErr.message });
+              res.status(201).json({
+                message: `Uploaded "${originalName}" and saved to a new deal draft.`,
+                deal_id: this.lastID,
+                document_file: fileUrl,
+                document_name: originalName
+              });
+            }
+          );
+        });
+      }
+    );
+  }
+});
+
+// Trigger M-Pesa STK Push for a Deal (e.g. KES 200 or KES 3,000)
+app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
+  try {
+    const phone = normalizeKenyaPhone(req.body.phone);
+    const dealId = req.body.deal_id ? Number(req.body.deal_id) : null;
+    const amount = Math.round(Number(req.body.amount));
+
+    if (!phone) {
+      return res.status(400).json({ error: 'Enter a valid Kenyan M-Pesa number (e.g. 0712345678 or 254712345678).' });
+    }
+    if (Number.isNaN(amount) || amount < 1) {
+      return res.status(400).json({ error: 'Enter a valid KES amount to pay via M-Pesa.' });
+    }
+
+    const shortcode = process.env.MPESA_SHORTCODE;
+    const passkey = process.env.MPESA_PASSKEY;
+    const callbackUrl = process.env.MPESA_CALLBACK_URL;
+
+    if (!shortcode || !passkey || !callbackUrl) {
+      return res.status(503).json({
+        error: 'M-Pesa STK Push is not configured yet in Render. Add MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY, and MPESA_CALLBACK_URL in Render Environment variables.'
+      });
+    }
+
+    const { token, baseUrl } = await getDarajaAccessToken();
+    const now = new Date();
+    const timestamp =
+      now.getFullYear().toString() +
+      String(now.getMonth() + 1).padStart(2, '0') +
+      String(now.getDate()).padStart(2, '0') +
+      String(now.getHours()).padStart(2, '0') +
+      String(now.getMinutes()).padStart(2, '0') +
+      String(now.getSeconds()).padStart(2, '0');
+
+    const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString('base64');
+    const txType = process.env.MPESA_TX_TYPE || 'CustomerPayBillOnline';
+
+    const stkPayload = {
+      BusinessShortCode: shortcode,
+      Password: password,
+      Timestamp: timestamp,
+      TransactionType: txType,
+      Amount: amount,
+      PartyA: phone,
+      PartyB: shortcode,
+      PhoneNumber: phone,
+      CallBackURL: callbackUrl,
+      AccountReference: dealId ? `DEAL-${dealId}` : 'DEALSPOA',
+      TransactionDesc: `Deals Poa KES ${amount}`
+    };
+
+    const stkRes = await fetch(`${baseUrl}/mpesa/stkpush/v1/processrequest`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(stkPayload)
+    });
+
+    const stkData = await stkRes.json();
+    if (!stkRes.ok || stkData.ResponseCode !== '0') {
+      return res.status(400).json({
+        error: stkData.errorMessage || stkData.ResponseDescription || 'Failed to initiate M-Pesa STK Push.'
+      });
+    }
+
+    if (dealId) {
+      db.run(
+        'UPDATE deals SET mpesa_checkout_id = ? WHERE id = ? AND (party1_id = ? OR party2_id = ?)',
+        [stkData.CheckoutRequestID, dealId, req.user.id, req.user.id]
+      );
+    }
+
+    res.json({
+      message: `M-Pesa prompt sent to ${phone} for KES ${amount}. Enter your M-Pesa PIN on your phone to complete.`,
+      checkoutRequestId: stkData.CheckoutRequestID
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Safaricom Daraja Callback Endpoint
+app.post('/api/mpesa/callback', (req, res) => {
+  const stkCallback = req.body?.Body?.stkCallback;
+  if (stkCallback) {
+    const checkoutId = stkCallback.CheckoutRequestID;
+    const resultCode = stkCallback.ResultCode;
+    const paymentStatus = resultCode === 0 ? 'PAID' : 'FAILED';
+
+    if (checkoutId) {
+      db.run('UPDATE deals SET payment_status = ? WHERE mpesa_checkout_id = ?', [paymentStatus, checkoutId]);
+    }
+  }
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
 
 // Get All Deals for Logged-In User
