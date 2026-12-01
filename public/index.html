@@ -319,6 +319,7 @@
     .btn-row {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       gap: 10px;
       margin-top: 8px;
     }
@@ -354,6 +355,7 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .btn-outline:hover { background: #f3f4f6; }
 
     .alert {
       margin-top: 14px;
@@ -374,7 +376,27 @@
       margin-top: 10px;
     }
     .deal-card h4 { font-size: 15px; margin-bottom: 4px; color: var(--green-dark); }
-    .deal-card p { font-size: 13px; color: var(--muted); }
+    .deal-card p { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .doc-link {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--green-mid);
+      text-decoration: none;
+      margin-bottom: 8px;
+    }
+    .mpesa-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      align-items: center;
+    }
+    .mpesa-bar input {
+      max-width: 220px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
 
     /* Profile Modal */
     .modal-backdrop {
@@ -560,7 +582,7 @@
           <div>
             <div class="kyc-pill">DEALS POA WORKSPACE</div>
             <h2>Agreements & Deals</h2>
-            <p class="lead" style="margin-bottom:0;">Draft agreements, review rules, and manage your Deals Poa account.</p>
+            <p class="lead" style="margin-bottom:0;">Draft agreements, upload documents or photos of written agreements, and pay via M-Pesa.</p>
           </div>
           <div class="btn-row">
             <button class="btn-outline" onclick="openProfileModal()">View Profile Details</button>
@@ -586,9 +608,14 @@
           <label for="deal_terms">Agreement Terms</label>
           <textarea id="deal_terms" rows="3" placeholder="Enter deliverables, deadlines, and terms..."></textarea>
         </div>
+
+        <!-- Hidden file input triggered right next to Refresh Deals -->
+        <input id="deal_doc_input" type="file" accept="image/*,.pdf,.doc,.docx" capture="environment" class="hidden" onchange="handleDealFileSelected(event)" />
+
         <div class="btn-row">
           <button class="btn-green" onclick="createDeal()">Create Deal</button>
           <button class="btn-outline" onclick="loadDeals()">Refresh Deals</button>
+          <button class="btn-gold" onclick="triggerDealUpload()">Upload Deal / Photo</button>
         </div>
         <div id="dealAlert" class="alert"></div>
 
@@ -765,16 +792,51 @@
       showAlert('authAlert', 'Logged out.');
     }
 
+    function triggerDealUpload() {
+      const input = document.getElementById('deal_doc_input');
+      input.value = '';
+      input.click();
+    }
+
+    async function handleDealFileSelected(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('deal_file', file);
+
+      try {
+        showAlert('dealAlert', `Uploading "${file.name}"...`);
+        const res = await fetch(`${API_BASE}/deals/upload-doc`, {
+          method: 'POST',
+          headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {},
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('dealAlert', data.error || data.message || 'File upload failed.', true);
+        }
+        showAlert('dealAlert', data.message || 'Deal file uploaded successfully.');
+        loadDeals();
+      } catch (err) {
+        showAlert('dealAlert', 'Network error during upload: ' + err.message, true);
+      }
+    }
+
     function parseDealDisplay(d) {
       const match = typeof d.body === 'string'
         ? d.body.match(/^\[(.+?)\s*\|\s*Amount:\s*KES\s*([\d.]+)\]\s*\n([\s\S]*)$/i)
         : null;
 
       return {
+        id: d.id,
         title: d.title || (match ? match[1].trim() : 'Untitled Deal'),
-        amount: d.amount ?? (match ? Number(match[2]) : 0),
+        amount: d.amount || (match ? Number(match[2]) : 0),
         terms: d.terms || (match ? match[3].trim() : (d.body || 'No terms specified.')),
-        status: d.status || 'ON'
+        status: d.status || 'ON',
+        paymentStatus: d.payment_status || 'PENDING',
+        documentFile: d.document_file || '',
+        documentName: d.document_name || 'Attached Deal File'
       };
     }
 
@@ -811,6 +873,36 @@
       }
     }
 
+    async function payDealMpesa(dealId, defaultAmount) {
+      const phoneInput = document.getElementById(`mpesa_phone_${dealId}`);
+      const amountInput = document.getElementById(`mpesa_amt_${dealId}`);
+      const phone = (phoneInput?.value || '').trim();
+      const amount = Number(amountInput?.value || defaultAmount);
+
+      if (!phone) {
+        return showAlert('dealAlert', 'Enter an M-Pesa phone number (e.g. 0712345678) first.', true);
+      }
+
+      try {
+        showAlert('dealAlert', `Sending M-Pesa prompt for KES ${amount} to ${phone}...`);
+        const res = await fetch(`${API_BASE}/mpesa/stkpush`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+          },
+          body: JSON.stringify({ deal_id: dealId, phone, amount })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('dealAlert', data.error || data.message || 'Could not trigger M-Pesa prompt.', true);
+        }
+        showAlert('dealAlert', data.message || 'M-Pesa prompt sent to your phone.');
+      } catch (err) {
+        showAlert('dealAlert', 'Network error triggering M-Pesa: ' + err.message, true);
+      }
+    }
+
     async function loadDeals() {
       const list = document.getElementById('dealsList');
       try {
@@ -829,10 +921,17 @@
         }
         list.innerHTML = deals.map(raw => {
           const d = parseDealDisplay(raw);
+          const suggestedPay = d.amount > 0 ? d.amount : 200;
           return `
             <div class="deal-card">
-              <h4>${d.title} — KES ${d.amount} (${d.status})</h4>
+              <h4>${d.title} — KES ${d.amount} (${d.status} · ${d.paymentStatus})</h4>
               <p>${d.terms}</p>
+              ${d.documentFile ? `<a class="doc-link" href="${d.documentFile}" target="_blank">📎 View Uploaded Deal File: ${d.documentName}</a>` : ''}
+              <div class="mpesa-bar">
+                <input id="mpesa_phone_${d.id}" type="tel" placeholder="07XXXXXXXX / 2547..." />
+                <input id="mpesa_amt_${d.id}" type="number" min="1" value="${suggestedPay}" title="Amount (KES)" />
+                <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id}, ${suggestedPay})">Pay via M-Pesa</button>
+              </div>
             </div>
           `;
         }).join('');
