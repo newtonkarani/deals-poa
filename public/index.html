@@ -661,6 +661,14 @@
     let currentUser = JSON.parse(localStorage.getItem('dealsPoaUser') || 'null');
     let cachedDeals = [];
 
+    function escapeAttr(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&')
+        .replace(/"/g, '"')
+        .replace(/</g, '<')
+        .replace(/>/g, '>');
+    }
+
     function setAuthMode(mode) {
       const isReg = mode === 'register';
       document.getElementById('registerForm').classList.toggle('hidden', !isReg);
@@ -727,7 +735,7 @@
         ['Plan Type', u.plan_type || 'NONE']
       ];
       document.getElementById('profileDetails').innerHTML = rows
-        .map(([k, v]) => `<div class="profile-row"><strong>${k}</strong><span>${v}</span></div>`)
+        .map(([k, v]) => `<div class="profile-row"><strong>${escapeAttr(k)}</strong><span>${escapeAttr(v)}</span></div>`)
         .join('');
       document.getElementById('profileModal').classList.add('open');
     }
@@ -876,18 +884,18 @@
         const d = parseDealDisplay(raw);
         const suggestedPay = d.amount > 0 ? d.amount : 200;
         const countdownHtml = d.paymentStatus === 'PENDING'
-          ? `<div class="expiry-note">⏳ Unpaid PENDING expires in ${formatRemaining(d.remainingMs)}</div>`
+          ? `<div id="countdown_${d.id}" class="expiry-note">⏳ Unpaid PENDING expires in ${escapeAttr(formatRemaining(d.remainingMs))}</div>`
           : '';
 
         return `
-          <div class="deal-card">
-            <h4>${d.title} — KES ${d.amount} (${d.status} · ${d.paymentStatus})</h4>
-            <p>${d.terms}</p>
+          <div id="deal_card_${d.id}" class="deal-card">
+            <h4>${escapeAttr(d.title)} — KES ${escapeAttr(d.amount)} (${escapeAttr(d.status)} · ${escapeAttr(d.paymentStatus)})</h4>
+            <p>${escapeAttr(d.terms)}</p>
             ${countdownHtml}
-            ${d.documentFile ? `<a class="doc-link" href="${d.documentFile}" target="_blank">📎 View Uploaded Deal File: ${d.documentName}</a>` : ''}
+            ${d.documentFile ? `<a class="doc-link" href="${escapeAttr(d.documentFile)}" target="_blank">📎 View Uploaded Deal File: ${escapeAttr(d.documentName)}</a>` : ''}
             <div class="mpesa-bar">
-              <input id="mpesa_phone_${d.id}" type="tel" placeholder="07XXXXXXXX / 2547..." />
-              <input id="mpesa_amt_${d.id}" type="number" min="1" value="${suggestedPay}" title="Amount (KES)" />
+              <input id="mpesa_phone_${d.id}" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX / 2547..." />
+              <input id="mpesa_amt_${d.id}" type="number" inputmode="numeric" min="1" value="${suggestedPay}" title="Amount (KES)" />
               <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id}, ${suggestedPay})">Pay via M-Pesa</button>
             </div>
           </div>
@@ -895,21 +903,33 @@
       }).join('');
     }
 
-    // Tick countdowns every second and remove expired unpaid deals automatically
+    // Update countdown text in-place every second without destroying focused inputs
     setInterval(() => {
       if (!cachedDeals.length) return;
-      const hadExpired = cachedDeals.some((raw) => {
-        const d = parseDealDisplay(raw);
-        return d.paymentStatus === 'PENDING' && d.remainingMs <= 0;
-      });
+      let removedAny = false;
+
       cachedDeals = cachedDeals.filter((raw) => {
         const d = parseDealDisplay(raw);
-        return !(d.paymentStatus === 'PENDING' && d.remainingMs <= 0);
+        const expired = d.paymentStatus === 'PENDING' && d.remainingMs <= 0;
+        if (expired) {
+          removedAny = true;
+          const cardEl = document.getElementById(`deal_card_${d.id}`);
+          if (cardEl) cardEl.remove();
+          return false;
+        }
+        const timerEl = document.getElementById(`countdown_${d.id}`);
+        if (timerEl) {
+          timerEl.textContent = `⏳ Unpaid PENDING expires in ${formatRemaining(d.remainingMs)}`;
+        }
+        return true;
       });
-      if (hadExpired) {
+
+      if (removedAny) {
         showAlert('dealAlert', 'An unpaid PENDING deal/upload expired after 30 minutes and was removed.', true);
+        if (!cachedDeals.length) {
+          renderDealsList();
+        }
       }
-      renderDealsList();
     }, 1000);
 
     async function createDeal() {
@@ -983,13 +1003,13 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          list.innerHTML = `<p style="color:#6b7280;font-size:13px;">${data.error || data.message || 'Unable to load deals.'}</p>`;
+          list.innerHTML = `<p style="color:#6b7280;font-size:13px;">${escapeAttr(data.error || data.message || 'Unable to load deals.')}</p>`;
           return;
         }
         cachedDeals = Array.isArray(data) ? data : (data.deals || []);
         renderDealsList();
       } catch (err) {
-        list.innerHTML = `<p style="color:#6b7280;font-size:13px;">Error loading deals: ${err.message}</p>`;
+        list.innerHTML = `<p style="color:#6b7280;font-size:13px;">Error loading deals: ${escapeAttr(err.message)}</p>`;
       }
     }
 
