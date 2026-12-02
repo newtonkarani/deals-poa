@@ -511,13 +511,14 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
     }
 
     const shortcode = (process.env.MPESA_SHORTCODE || '').trim();
+    const partyB = (process.env.MPESA_PARTYB || shortcode).trim();
     const passkey = (process.env.MPESA_PASSKEY || '').trim();
     const callbackUrl = (process.env.MPESA_CALLBACK_URL || '').trim();
-    const txType = (process.env.MPESA_TX_TYPE || 'CustomerPayBillOnline').trim();
+    const txType = (process.env.MPESA_TX_TYPE || 'CustomerBuyGoodsOnline').trim();
 
     if (!shortcode || !passkey || !callbackUrl) {
       return res.status(503).json({
-        error: 'M-Pesa STK Push is not configured yet in Render. Add MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY, and MPESA_CALLBACK_URL in Render Environment variables.'
+        error: 'M-Pesa STK Push is not configured yet in Render. Add MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PARTYB, MPESA_PASSKEY, and MPESA_CALLBACK_URL in Render Environment variables.'
       });
     }
 
@@ -532,7 +533,7 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
       TransactionType: txType,
       Amount: amount,
       PartyA: phone,
-      PartyB: shortcode,
+      PartyB: partyB,
       PhoneNumber: phone,
       CallBackURL: callbackUrl,
       AccountReference: dealId ? `DEAL-${dealId}` : 'DEALSPOA',
