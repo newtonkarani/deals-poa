@@ -3,6 +3,7 @@ const sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
+const https = require('https');
 const path = require('path');
 const fs = require('fs');
 
@@ -185,10 +186,74 @@ function normalizeKenyaPhone(rawPhone) {
   return null;
 }
 
+function getEatTimestamp() {
+  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    eatDate.getUTCFullYear().toString() +
+    pad(eatDate.getUTCMonth() + 1) +
+    pad(eatDate.getUTCDate()) +
+    pad(eatDate.getUTCHours()) +
+    pad(eatDate.getUTCMinutes()) +
+    pad(eatDate.getUTCSeconds())
+  );
+}
+
+function httpsRequestJson(urlString, { method = 'GET', headers = {}, body = null, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(urlString);
+    const payload = body != null ? (typeof body === 'string' ? body : JSON.stringify(body)) : null;
+
+    const req = https.request(
+      {
+        protocol: parsedUrl.protocol,
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || 443,
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        method,
+        family: 4,
+        headers: {
+          Connection: 'close',
+          ...headers,
+          ...(payload != null ? { 'Content-Length': Buffer.byteLength(payload) } : {})
+        }
+      },
+      (res) => {
+        let raw = '';
+        res.on('data', (chunk) => {
+          raw += chunk;
+        });
+        res.on('end', () => {
+          let data = null;
+          try {
+            data = raw ? JSON.parse(raw) : {};
+          } catch (_) {
+            data = { raw };
+          }
+          resolve({ status: res.statusCode || 500, data, raw });
+        });
+      }
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Safaricom HTTPS request timed out after ${timeoutMs}ms (${parsedUrl.hostname})`));
+    });
+
+    req.on('error', (err) => {
+      reject(err);
+    });
+
+    if (payload != null) {
+      req.write(payload);
+    }
+    req.end();
+  });
+}
+
 async function getDarajaAccessToken() {
-  const key = process.env.MPESA_CONSUMER_KEY;
-  const secret = process.env.MPESA_CONSUMER_SECRET;
-  const env = (process.env.MPESA_ENV || 'sandbox').toLowerCase();
+  const key = (process.env.MPESA_CONSUMER_KEY || '').trim();
+  const secret = (process.env.MPESA_CONSUMER_SECRET || '').trim();
+  const env = (process.env.MPESA_ENV || 'sandbox').trim().toLowerCase();
 
   if (!key || !secret) {
     throw new Error('M-Pesa API keys are not configured yet on the server (MPESA_CONSUMER_KEY / MPESA_CONSUMER_SECRET).');
@@ -197,15 +262,22 @@ async function getDarajaAccessToken() {
   const baseUrl = env === 'live' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
   const auth = Buffer.from(`${key}:${secret}`).toString('base64');
 
-  const response = await fetch(`${baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
+  const response = await httpsRequestJson(`${baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
     method: 'GET',
-    headers: { Authorization: `Basic ${auth}` }
+    headers: {
+      Authorization: `Basic ${auth}`,
+      Accept: 'application/json'
+    }
   });
 
-  const data = await response.json();
-  if (!response.ok || !data.access_token) {
-    throw new Error(data.error_description || data.errorMessage || 'Failed to get M-Pesa access token.');
+  const data = response.data || {};
+  if (response.status < 200 || response.status >= 300 || !data.access_token) {
+    console.error('DARAJA OAUTH FAILED:', response.status, response.raw);
+    const err = new Error(data.error_description || data.errorMessage || `Failed to get M-Pesa access token (${response.status}).`);
+    err.cause = data;
+    throw err;
   }
+
   return { token: data.access_token, baseUrl };
 }
 
@@ -438,9 +510,10 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Enter a valid KES amount to pay via M-Pesa.' });
     }
 
-    const shortcode = process.env.MPESA_SHORTCODE;
-    const passkey = process.env.MPESA_PASSKEY;
-    const callbackUrl = process.env.MPESA_CALLBACK_URL;
+    const shortcode = (process.env.MPESA_SHORTCODE || '').trim();
+    const passkey = (process.env.MPESA_PASSKEY || '').trim();
+    const callbackUrl = (process.env.MPESA_CALLBACK_URL || '').trim();
+    const txType = (process.env.MPESA_TX_TYPE || 'CustomerPayBillOnline').trim();
 
     if (!shortcode || !passkey || !callbackUrl) {
       return res.status(503).json({
@@ -449,17 +522,8 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
     }
 
     const { token, baseUrl } = await getDarajaAccessToken();
-    const now = new Date();
-    const timestamp =
-      now.getFullYear().toString() +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0') +
-      String(now.getHours()).padStart(2, '0') +
-      String(now.getMinutes()).padStart(2, '0') +
-      String(now.getSeconds()).padStart(2, '0');
-
+    const timestamp = getEatTimestamp();
     const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString('base64');
-    const txType = process.env.MPESA_TX_TYPE || 'CustomerPayBillOnline';
 
     const stkPayload = {
       BusinessShortCode: shortcode,
@@ -475,26 +539,33 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
       TransactionDesc: `Deals Poa KES ${amount}`
     };
 
-    const stkRes = await fetch(`${baseUrl}/mpesa/stkpush/v1/processrequest`, {
+    const stkResponse = await httpsRequestJson(`${baseUrl}/mpesa/stkpush/v1/processrequest`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
       },
-      body: JSON.stringify(stkPayload)
+      body: stkPayload
     });
 
-    const stkData = await stkRes.json();
-    if (!stkRes.ok || stkData.ResponseCode !== '0') {
+    const stkData = stkResponse.data || {};
+    console.log('STK PUSH RESPONSE:', stkResponse.status, JSON.stringify(stkData));
+
+    if (stkResponse.status < 200 || stkResponse.status >= 300 || stkData.ResponseCode !== '0') {
       return res.status(400).json({
-        error: stkData.errorMessage || stkData.ResponseDescription || 'Failed to initiate M-Pesa STK Push.'
+        error: stkData.errorMessage || stkData.ResponseDescription || 'Failed to initiate M-Pesa STK Push.',
+        details: stkData
       });
     }
 
-    if (dealId) {
+    if (dealId && stkData.CheckoutRequestID) {
       db.run(
         'UPDATE deals SET mpesa_checkout_id = ? WHERE id = ? AND (party1_id = ? OR party2_id = ?)',
-        [stkData.CheckoutRequestID, dealId, req.user.id, req.user.id]
+        [stkData.CheckoutRequestID, dealId, req.user.id, req.user.id],
+        (dbErr) => {
+          if (dbErr) console.error('Failed to store mpesa_checkout_id:', dbErr.message);
+        }
       );
     }
 
@@ -503,20 +574,31 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
       checkoutRequestId: stkData.CheckoutRequestID
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('STK PUSH ERROR:', err.message, 'CAUSE:', err.cause || err.code || '');
+    res.status(500).json({
+      error: err.message,
+      cause: err.cause ? String(err.cause) : err.code || undefined
+    });
   }
 });
 
 // Safaricom Daraja Callback Endpoint
 app.post('/api/mpesa/callback', (req, res) => {
+  console.log('MPESA CALLBACK RECEIVED:', JSON.stringify(req.body));
   const stkCallback = req.body?.Body?.stkCallback;
   if (stkCallback) {
     const checkoutId = stkCallback.CheckoutRequestID;
-    const resultCode = stkCallback.ResultCode;
+    const resultCode = Number(stkCallback.ResultCode);
     const paymentStatus = resultCode === 0 ? 'PAID' : 'FAILED';
 
     if (checkoutId) {
-      db.run('UPDATE deals SET payment_status = ? WHERE mpesa_checkout_id = ?', [paymentStatus, checkoutId]);
+      db.run(
+        'UPDATE deals SET payment_status = ? WHERE mpesa_checkout_id = ?',
+        [paymentStatus, checkoutId],
+        (dbErr) => {
+          if (dbErr) console.error('Failed to update deal payment_status on callback:', dbErr.message);
+        }
+      );
     }
   }
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
