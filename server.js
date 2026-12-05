@@ -100,6 +100,10 @@ db.serialize(() => {
       document_file TEXT,
       document_name TEXT,
       status TEXT DEFAULT 'ON',
+      status_note TEXT,
+      status_updated_by TEXT,
+      status_updated_at TEXT,
+      party2_confirmed INTEGER DEFAULT 0,
       payment_status TEXT DEFAULT 'PENDING',
       mpesa_checkout_id TEXT,
       mpesa_receipt TEXT,
@@ -114,6 +118,10 @@ db.serialize(() => {
   db.run(`ALTER TABLE deals ADD COLUMN amount INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN document_file TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN document_name TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN status_note TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN status_updated_by TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN status_updated_at TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN party2_confirmed INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN mpesa_checkout_id TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN mpesa_receipt TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN created_at_ms INTEGER`, () => {});
@@ -399,7 +407,7 @@ app.post('/api/auth/login', (req, res) => {
   );
 });
 
-// Get Current User Profile & Plan Status (used to check if Lifetime Free plan is active)
+// Get Current User Profile & Plan Status
 app.get('/api/auth/me', authenticateToken, (req, res) => {
   db.get(
     'SELECT id, full_name, username, email, dob, sex, home_address, plan_type, mpesa_receipt FROM users WHERE id = ?',
@@ -413,7 +421,6 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
 });
 
 // Create a Deal from the Workspace Draft form
-// Automatically PAID & permanent if user has plan_type === 'LIFETIME'; otherwise PENDING for 30 mins
 app.post('/api/deals', authenticateToken, (req, res) => {
   purgeExpiredPendingDeals();
 
@@ -525,6 +532,108 @@ app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal
         });
       }
     );
+  });
+});
+
+// Update Deal Lifecycle Status with Two-Party Rules & Audit Log
+app.patch('/api/deals/:id/status', authenticateToken, (req, res) => {
+  const dealId = Number(req.params.id);
+  const nextStatus = String(req.body.status || '').trim().toUpperCase();
+  const note = String(req.body.note || '').trim();
+
+  const allowedStatuses = ['ON', 'COMPLETION_REQUESTED', 'COMPLETED', 'DISPUTED', 'CANCELLED'];
+  if (!dealId || !allowedStatuses.includes(nextStatus)) {
+    return res.status(400).json({ error: 'Invalid deal ID or target status.' });
+  }
+
+  db.get('SELECT * FROM deals WHERE id = ?', [dealId], (err, deal) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!deal) return res.status(404).json({ error: 'Deal not found.' });
+
+    const isParty1 = Number(deal.party1_id) === Number(req.user.id);
+    const isParty2 = Number(deal.party2_id) === Number(req.user.id);
+    if (!isParty1 && !isParty2) {
+      return res.status(403).json({ error: 'Only parties on this deal can change its status.' });
+    }
+
+    const currentStatus = String(deal.status || 'ON').toUpperCase();
+
+    if (currentStatus === 'COMPLETED' || currentStatus === 'CANCELLED') {
+      return res.status(409).json({
+        error: `This deal is already ${currentStatus} and permanently locked.`
+      });
+    }
+
+    db.get('SELECT id, full_name, username, plan_type FROM users WHERE id = ?', [req.user.id], (uErr, actor) => {
+      if (uErr || !actor) return res.status(404).json({ error: 'Account not found.' });
+
+      const hasLifetime = actor.plan_type === 'LIFETIME';
+      const isPaid = deal.payment_status === 'PAID' || hasLifetime;
+
+      if (!isPaid && nextStatus !== 'CANCELLED') {
+        return res.status(402).json({
+          error: 'Complete deal payment (or activate Lifetime Free Access) before updating active deal status.'
+        });
+      }
+
+      if ((nextStatus === 'DISPUTED' || nextStatus === 'CANCELLED') && !note) {
+        return res.status(400).json({
+          error: `Please provide a brief reason when setting a deal to ${nextStatus}.`
+        });
+      }
+
+      let finalStatus = nextStatus;
+      let party2Confirmed = deal.party2_confirmed ? 1 : 0;
+      const isSameAccountDeal = Number(deal.party1_id) === Number(deal.party2_id);
+
+      if (nextStatus === 'COMPLETED') {
+        if (isSameAccountDeal || currentStatus === 'COMPLETION_REQUESTED') {
+          finalStatus = 'COMPLETED';
+          party2Confirmed = 1;
+        } else {
+          finalStatus = 'COMPLETION_REQUESTED';
+        }
+      } else if (nextStatus === 'COMPLETION_REQUESTED' && isSameAccountDeal) {
+        finalStatus = 'COMPLETED';
+        party2Confirmed = 1;
+      } else if (nextStatus === 'DISPUTED') {
+        finalStatus = 'DISPUTED';
+      } else if (nextStatus === 'CANCELLED') {
+        finalStatus = 'CANCELLED';
+      } else if (nextStatus === 'ON') {
+        finalStatus = 'ON';
+        party2Confirmed = 0;
+      }
+
+      const actorLabel = actor.full_name || actor.username || `User #${actor.id}`;
+      const updatedAt = new Date().toISOString();
+      const combinedNote = note || deal.status_note || null;
+
+      db.run(
+        `UPDATE deals
+         SET status = ?, status_note = ?, status_updated_by = ?, status_updated_at = ?, party2_confirmed = ?
+         WHERE id = ?`,
+        [finalStatus, combinedNote, actorLabel, updatedAt, party2Confirmed, dealId],
+        function (upErr) {
+          if (upErr) return res.status(500).json({ error: upErr.message });
+
+          res.json({
+            message:
+              finalStatus === 'COMPLETION_REQUESTED'
+                ? 'Completion requested. Waiting for second-party confirmation to finalize COMPLETED.'
+                : `Deal status updated to ${finalStatus}.`,
+            deal: {
+              ...deal,
+              status: finalStatus,
+              status_note: combinedNote,
+              status_updated_by: actorLabel,
+              status_updated_at: updatedAt,
+              party2_confirmed: party2Confirmed
+            }
+          });
+        }
+      );
+    });
   });
 });
 
@@ -649,7 +758,6 @@ app.post('/api/mpesa/callback', (req, res) => {
     const mpesaReceipt = items.find((i) => i.Name === 'MpesaReceiptNumber')?.Value || null;
 
     if (checkoutId) {
-      // 1. Check if this CheckoutRequestID belongs to a Lifetime Plan (KES 3,000)
       db.get('SELECT id FROM users WHERE mpesa_checkout_id = ?', [checkoutId], (uErr, userRow) => {
         if (userRow) {
           if (resultCode === 0 && paidAmount >= LIFETIME_PLAN_FEE) {
@@ -661,7 +769,6 @@ app.post('/api/mpesa/callback', (req, res) => {
                 else console.log(`User #${userRow.id} upgraded to LIFETIME free access (Receipt: ${mpesaReceipt})`);
               }
             );
-            // Also unlock any pending deals this user already had
             db.run(
               `UPDATE deals SET payment_status = 'PAID', mpesa_receipt = ? WHERE (party1_id = ? OR party2_id = ?) AND payment_status = 'PENDING'`,
               [mpesaReceipt, userRow.id, userRow.id]
@@ -672,7 +779,6 @@ app.post('/api/mpesa/callback', (req, res) => {
           return;
         }
 
-        // 2. Otherwise, check if this CheckoutRequestID belongs to a Single Deal (KES 200)
         if (resultCode === 0 && paidAmount >= SINGLE_DEAL_FEE) {
           db.run(
             `UPDATE deals SET payment_status = 'PAID', mpesa_receipt = ? WHERE mpesa_checkout_id = ?`,
