@@ -11,8 +11,10 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'deals-poa-kenya-secret-key-2026';
 const PENDING_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const SINGLE_DEAL_FEE = 200;
+const LIFETIME_PLAN_FEE = 3000;
 
-// Resolve persistent data directory safely (avoids /data permission errors if unmounted)
+// Resolve persistent data directory safely
 const DEFAULT_DATA_DIR = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DEFAULT_DATA_DIR;
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
@@ -74,6 +76,8 @@ db.serialize(() => {
       passport_photo TEXT,
       id_photo TEXT,
       plan_type TEXT DEFAULT 'NONE',
+      mpesa_checkout_id TEXT,
+      mpesa_receipt TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -98,19 +102,22 @@ db.serialize(() => {
       status TEXT DEFAULT 'ON',
       payment_status TEXT DEFAULT 'PENDING',
       mpesa_checkout_id TEXT,
+      mpesa_receipt TEXT,
       created_at_ms INTEGER,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
 
   // Safe column additions for existing databases
+  db.run(`ALTER TABLE users ADD COLUMN mpesa_checkout_id TEXT`, () => {});
+  db.run(`ALTER TABLE users ADD COLUMN mpesa_receipt TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN amount INTEGER DEFAULT 0`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN document_file TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN document_name TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN mpesa_checkout_id TEXT`, () => {});
+  db.run(`ALTER TABLE deals ADD COLUMN mpesa_receipt TEXT`, () => {});
   db.run(`ALTER TABLE deals ADD COLUMN created_at_ms INTEGER`, () => {});
 
-  // Backfill created_at_ms for existing rows if missing
   db.run(`UPDATE deals SET created_at_ms = (strftime('%s', created_at) * 1000) WHERE created_at_ms IS NULL`, () => {});
 });
 
@@ -380,7 +387,7 @@ app.post('/api/auth/login', (req, res) => {
         dob: user.dob,
         sex: user.sex,
         home_address: user.home_address,
-        plan_type: user.plan_type
+        plan_type: user.plan_type || 'NONE'
       };
 
       const token = jwt.sign({ id: user.id, username: user.username, email: user.email }, JWT_SECRET, {
@@ -392,7 +399,21 @@ app.post('/api/auth/login', (req, res) => {
   );
 });
 
-// Create a Deal from the Workspace Draft form (expires in 30 mins if unpaid)
+// Get Current User Profile & Plan Status (used to check if Lifetime Free plan is active)
+app.get('/api/auth/me', authenticateToken, (req, res) => {
+  db.get(
+    'SELECT id, full_name, username, email, dob, sex, home_address, plan_type, mpesa_receipt FROM users WHERE id = ?',
+    [req.user.id],
+    (err, user) => {
+      if (err) return res.status(500).json({ error: err.message });
+      if (!user) return res.status(404).json({ error: 'User not found.' });
+      res.json({ user: { ...user, plan_type: user.plan_type || 'NONE' } });
+    }
+  );
+});
+
+// Create a Deal from the Workspace Draft form
+// Automatically PAID & permanent if user has plan_type === 'LIFETIME'; otherwise PENDING for 30 mins
 app.post('/api/deals', authenticateToken, (req, res) => {
   purgeExpiredPendingDeals();
 
@@ -408,17 +429,20 @@ app.post('/api/deals', authenticateToken, (req, res) => {
   const today = new Date(nowMs).toISOString().slice(0, 10);
   const formattedBody = `[${cleanTitle} | Amount: KES ${numericAmount}]\n${cleanTerms}`;
 
-  db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (err, creator) => {
+  db.get('SELECT id, full_name, email, plan_type FROM users WHERE id = ?', [req.user.id], (err, creator) => {
     if (err || !creator) {
       return res.status(404).json({ error: 'Account not found.' });
     }
+
+    const isLifetime = creator.plan_type === 'LIFETIME';
+    const initialPaymentStatus = isLifetime ? 'PAID' : 'PENDING';
 
     const insertSql = `
       INSERT INTO deals (
         party1_id, party1_name, party1_email, party1_id_number, party1_date,
         party2_id, party2_name, party2_email, party2_id_number, party2_date,
         body, amount, status, payment_status, created_at_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', 'PENDING', ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ON', ?, ?)
     `;
 
     db.run(
@@ -426,21 +450,23 @@ app.post('/api/deals', authenticateToken, (req, res) => {
       [
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
-        formattedBody, numericAmount, nowMs
+        formattedBody, numericAmount, initialPaymentStatus, nowMs
       ],
       function (insertErr) {
         if (insertErr) return res.status(500).json({ error: insertErr.message });
 
         res.status(201).json({
-          message: 'Deal created. Complete M-Pesa payment within 30 minutes or it will be removed automatically.',
+          message: isLifetime
+            ? 'Deal created for FREE under your Lifetime Unlimited Plan!'
+            : 'Deal created. Complete M-Pesa payment (KES 200) within 30 minutes or it will be removed automatically.',
           deal: {
             id: this.lastID,
             title: cleanTitle,
             amount: numericAmount,
             terms: cleanTerms,
             status: 'ON',
-            payment_status: 'PENDING',
-            expires_at_ms: nowMs + PENDING_TTL_MS
+            payment_status: initialPaymentStatus,
+            expires_at_ms: isLifetime ? null : nowMs + PENDING_TTL_MS
           }
         });
       }
@@ -448,7 +474,7 @@ app.post('/api/deals', authenticateToken, (req, res) => {
   });
 });
 
-// Upload Deal Document or Scanned/Photographed Paper Agreement (expires in 30 mins if unpaid)
+// Upload Deal Document or Scanned/Photographed Paper Agreement
 app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal_file'), (req, res) => {
   purgeExpiredPendingDeals();
 
@@ -461,23 +487,26 @@ app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal
   const nowMs = Date.now();
   const today = new Date(nowMs).toISOString().slice(0, 10);
 
-  db.get('SELECT id, full_name, email FROM users WHERE id = ?', [req.user.id], (uErr, creator) => {
+  db.get('SELECT id, full_name, email, plan_type FROM users WHERE id = ?', [req.user.id], (uErr, creator) => {
     if (uErr || !creator) {
       removeUploadedFileIfPresent(fileUrl);
       return res.status(404).json({ error: 'Account not found.' });
     }
+
+    const isLifetime = creator.plan_type === 'LIFETIME';
+    const initialPaymentStatus = isLifetime ? 'PAID' : 'PENDING';
 
     db.run(
       `INSERT INTO deals (
         party1_id, party1_name, party1_email, party1_id_number, party1_date,
         party2_id, party2_name, party2_email, party2_id_number, party2_date,
         body, amount, document_file, document_name, status, payment_status, created_at_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ON', 'PENDING', ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'ON', ?, ?)`,
       [
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
         creator.id, creator.full_name, creator.email, 'PENDING-KYC', today,
         `[Uploaded Agreement | ${originalName}]\nAttached signed/written deal file.`,
-        fileUrl, originalName, nowMs
+        fileUrl, originalName, initialPaymentStatus, nowMs
       ],
       function (insErr) {
         if (insErr) {
@@ -485,29 +514,36 @@ app.post('/api/deals/upload-doc', authenticateToken, uploadDealFile.single('deal
           return res.status(500).json({ error: insErr.message });
         }
         res.status(201).json({
-          message: `Uploaded "${originalName}". Pay via M-Pesa within 30 minutes or this upload will be removed.`,
+          message: isLifetime
+            ? `Uploaded "${originalName}" for FREE under your Lifetime Unlimited Plan!`
+            : `Uploaded "${originalName}". Pay KES 200 via M-Pesa within 30 minutes or this upload will be removed.`,
           deal_id: this.lastID,
           document_file: fileUrl,
           document_name: originalName,
-          expires_at_ms: nowMs + PENDING_TTL_MS
+          payment_status: initialPaymentStatus,
+          expires_at_ms: isLifetime ? null : nowMs + PENDING_TTL_MS
         });
       }
     );
   });
 });
 
-// Trigger M-Pesa STK Push for a Deal (e.g. KES 200 or KES 3,000)
+// Trigger M-Pesa STK Push for either:
+// - payment_type: 'LIFETIME' -> Fixed KES 3,000 one-time unlock
+// - payment_type: 'DEAL' (default) -> Fixed KES 200 per deal
 app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
   try {
     const phone = normalizeKenyaPhone(req.body.phone);
     const dealId = req.body.deal_id ? Number(req.body.deal_id) : null;
-    const amount = Math.round(Number(req.body.amount));
+    const paymentType = req.body.payment_type === 'LIFETIME' ? 'LIFETIME' : 'DEAL';
+    const requiredAmount = paymentType === 'LIFETIME' ? LIFETIME_PLAN_FEE : SINGLE_DEAL_FEE;
 
     if (!phone) {
       return res.status(400).json({ error: 'Enter a valid Kenyan M-Pesa number (e.g. 0712345678 or 254712345678).' });
     }
-    if (Number.isNaN(amount) || amount < 1) {
-      return res.status(400).json({ error: 'Enter a valid KES amount to pay via M-Pesa.' });
+
+    if (paymentType === 'DEAL' && !dealId) {
+      return res.status(400).json({ error: 'Select or create a deal before paying KES 200.' });
     }
 
     const shortcode = (process.env.MPESA_SHORTCODE || '').trim();
@@ -518,7 +554,7 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
 
     if (!shortcode || !passkey || !callbackUrl) {
       return res.status(503).json({
-        error: 'M-Pesa STK Push is not configured yet in Render. Add MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PARTYB, MPESA_PASSKEY, and MPESA_CALLBACK_URL in Render Environment variables.'
+        error: 'M-Pesa STK Push is not configured yet in Render.'
       });
     }
 
@@ -526,18 +562,21 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
     const timestamp = getEatTimestamp();
     const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString('base64');
 
+    const accountRef = paymentType === 'LIFETIME' ? `LIFETIME-${req.user.id}` : `DEAL-${dealId}`;
+    const txDesc = paymentType === 'LIFETIME' ? 'Deals Poa Lifetime Free Pass' : `Deals Poa Deal #${dealId}`;
+
     const stkPayload = {
       BusinessShortCode: shortcode,
       Password: password,
       Timestamp: timestamp,
       TransactionType: txType,
-      Amount: amount,
+      Amount: requiredAmount,
       PartyA: phone,
       PartyB: partyB,
       PhoneNumber: phone,
       CallBackURL: callbackUrl,
-      AccountReference: dealId ? `DEAL-${dealId}` : 'DEALSPOA',
-      TransactionDesc: `Deals Poa KES ${amount}`
+      AccountReference: accountRef,
+      TransactionDesc: txDesc
     };
 
     const stkResponse = await httpsRequestJson(`${baseUrl}/mpesa/stkpush/v1/processrequest`, {
@@ -560,19 +599,33 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
       });
     }
 
-    if (dealId && stkData.CheckoutRequestID) {
-      db.run(
-        'UPDATE deals SET mpesa_checkout_id = ? WHERE id = ? AND (party1_id = ? OR party2_id = ?)',
-        [stkData.CheckoutRequestID, dealId, req.user.id, req.user.id],
-        (dbErr) => {
-          if (dbErr) console.error('Failed to store mpesa_checkout_id:', dbErr.message);
-        }
-      );
+    if (stkData.CheckoutRequestID) {
+      if (paymentType === 'LIFETIME') {
+        db.run(
+          'UPDATE users SET mpesa_checkout_id = ? WHERE id = ?',
+          [stkData.CheckoutRequestID, req.user.id],
+          (dbErr) => {
+            if (dbErr) console.error('Failed to store user lifetime mpesa_checkout_id:', dbErr.message);
+          }
+        );
+      } else if (dealId) {
+        db.run(
+          'UPDATE deals SET mpesa_checkout_id = ? WHERE id = ? AND (party1_id = ? OR party2_id = ?)',
+          [stkData.CheckoutRequestID, dealId, req.user.id, req.user.id],
+          (dbErr) => {
+            if (dbErr) console.error('Failed to store deal mpesa_checkout_id:', dbErr.message);
+          }
+        );
+      }
     }
 
     res.json({
-      message: `M-Pesa prompt sent to ${phone} for KES ${amount}. Enter your M-Pesa PIN on your phone to complete.`,
-      checkoutRequestId: stkData.CheckoutRequestID
+      message:
+        paymentType === 'LIFETIME'
+          ? `M-Pesa prompt sent to ${phone} for KES ${requiredAmount} (One-Time Lifetime Free Access). Enter your PIN on your phone.`
+          : `M-Pesa prompt sent to ${phone} for KES ${requiredAmount}. Enter your PIN on your phone to complete.`,
+      checkoutRequestId: stkData.CheckoutRequestID,
+      paymentType
     });
   } catch (err) {
     console.error('STK PUSH ERROR:', err.message, 'CAUSE:', err.cause || err.code || '');
@@ -583,25 +636,67 @@ app.post('/api/mpesa/stkpush', authenticateToken, async (req, res) => {
   }
 });
 
-// Safaricom Daraja Callback Endpoint
+// Safaricom Daraja Callback Endpoint (Verifies exact paid amount before unlocking!)
 app.post('/api/mpesa/callback', (req, res) => {
   console.log('MPESA CALLBACK RECEIVED:', JSON.stringify(req.body));
   const stkCallback = req.body?.Body?.stkCallback;
+
   if (stkCallback) {
     const checkoutId = stkCallback.CheckoutRequestID;
     const resultCode = Number(stkCallback.ResultCode);
-    const paymentStatus = resultCode === 0 ? 'PAID' : 'FAILED';
+    const items = stkCallback.CallbackMetadata?.Item || [];
+    const paidAmount = Number(items.find((i) => i.Name === 'Amount')?.Value || 0);
+    const mpesaReceipt = items.find((i) => i.Name === 'MpesaReceiptNumber')?.Value || null;
 
     if (checkoutId) {
-      db.run(
-        'UPDATE deals SET payment_status = ? WHERE mpesa_checkout_id = ?',
-        [paymentStatus, checkoutId],
-        (dbErr) => {
-          if (dbErr) console.error('Failed to update deal payment_status on callback:', dbErr.message);
+      // 1. Check if this CheckoutRequestID belongs to a Lifetime Plan (KES 3,000)
+      db.get('SELECT id FROM users WHERE mpesa_checkout_id = ?', [checkoutId], (uErr, userRow) => {
+        if (userRow) {
+          if (resultCode === 0 && paidAmount >= LIFETIME_PLAN_FEE) {
+            db.run(
+              `UPDATE users SET plan_type = 'LIFETIME', mpesa_receipt = ? WHERE id = ?`,
+              [mpesaReceipt, userRow.id],
+              (upErr) => {
+                if (upErr) console.error('Failed to activate LIFETIME plan:', upErr.message);
+                else console.log(`User #${userRow.id} upgraded to LIFETIME free access (Receipt: ${mpesaReceipt})`);
+              }
+            );
+            // Also unlock any pending deals this user already had
+            db.run(
+              `UPDATE deals SET payment_status = 'PAID', mpesa_receipt = ? WHERE (party1_id = ? OR party2_id = ?) AND payment_status = 'PENDING'`,
+              [mpesaReceipt, userRow.id, userRow.id]
+            );
+          } else if (resultCode === 0) {
+            console.warn(`Underpayment for Lifetime Plan by User #${userRow.id}: paid KES ${paidAmount} instead of ${LIFETIME_PLAN_FEE}`);
+          }
+          return;
         }
-      );
+
+        // 2. Otherwise, check if this CheckoutRequestID belongs to a Single Deal (KES 200)
+        if (resultCode === 0 && paidAmount >= SINGLE_DEAL_FEE) {
+          db.run(
+            `UPDATE deals SET payment_status = 'PAID', mpesa_receipt = ? WHERE mpesa_checkout_id = ?`,
+            [mpesaReceipt, checkoutId],
+            (dbErr) => {
+              if (dbErr) console.error('Failed to update deal payment_status on callback:', dbErr.message);
+            }
+          );
+        } else if (resultCode === 0) {
+          console.warn(`Underpayment for deal checkout ${checkoutId}: paid KES ${paidAmount} instead of ${SINGLE_DEAL_FEE}`);
+          db.run(
+            `UPDATE deals SET payment_status = 'UNDERPAID', mpesa_receipt = ? WHERE mpesa_checkout_id = ?`,
+            [mpesaReceipt, checkoutId]
+          );
+        } else {
+          db.run(
+            `UPDATE deals SET payment_status = 'FAILED' WHERE mpesa_checkout_id = ? AND payment_status = 'PENDING'`,
+            [checkoutId]
+          );
+        }
+      });
     }
   }
+
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
 
