@@ -256,6 +256,37 @@
       margin-bottom: 18px;
     }
 
+    /* One-Time Payment - 3000 Banner */
+    .lifetime-banner {
+      background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 6px 18px rgba(6, 78, 59, 0.14);
+    }
+    .lifetime-banner.active-plan {
+      background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    }
+    .lifetime-banner h3 {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .lifetime-banner p {
+      font-size: 13px;
+      color: #d1fae5;
+      max-width: 540px;
+    }
+    .lifetime-banner.active-plan p {
+      color: #dbeafe;
+    }
+
     .mode-switch {
       display: inline-flex;
       background: #eef2f0;
@@ -333,7 +364,8 @@
       font-weight: 800;
       cursor: pointer;
     }
-    .btn-gold:hover { background: var(--amber-dark); color: #fff; }
+    .btn-gold:hover:not(:disabled) { background: var(--amber-dark); color: #fff; }
+    .btn-gold:disabled { opacity: 0.7; cursor: default; }
     .btn-green {
       background: var(--green-mid);
       color: #fff;
@@ -382,6 +414,16 @@
       font-weight: 700;
       color: #b45309;
       margin-bottom: 8px;
+    }
+    .free-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #065f46;
+      background: #d1fae5;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-top: 6px;
     }
     .doc-link {
       display: inline-block;
@@ -583,20 +625,35 @@
 
     <!-- ==================== PAGE 2: WORKSPACE & DEALS ==================== -->
     <div id="page2" class="hidden">
+      <!-- Agreements & Deals Section -->
       <section class="card" style="margin-top: 18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
             <div class="kyc-pill">DEALS POA WORKSPACE</div>
             <h2>Agreements & Deals</h2>
-            <p class="lead" style="margin-bottom:0;">Unpaid drafted or uploaded deals stay PENDING for 30 minutes before automatic removal.</p>
+            <p id="workspaceSubtitle" class="lead" style="margin-bottom:0;">Unpaid drafted or uploaded deals stay PENDING for 30 minutes before automatic removal.</p>
           </div>
           <div class="btn-row">
             <button class="btn-outline" onclick="openProfileModal()">View Profile Details</button>
             <button class="btn-outline" onclick="goToPage(1)">Switch / Register Account</button>
           </div>
         </div>
+
+        <hr style="margin: 18px 0; border: none; border-top: 1px solid var(--border);" />
+        <h3 style="font-size: 18px; margin-bottom: 6px;">Your Deals</h3>
+        <div id="dealsList">Loading deals...</div>
       </section>
 
+      <!-- One Time Payment - 3000 Button between Agreements & Deals and Create a Deal -->
+      <section id="lifetimeBanner" class="lifetime-banner">
+        <div>
+          <h3 id="lifetimeTitle">Unlock Deals Poa Forever</h3>
+          <p id="lifetimeDesc">Pay once via M-Pesa and use the entire website for FREE—create & upload unlimited deals with zero 30-minute expiry.</p>
+        </div>
+        <button id="oneTime3000Btn" class="btn-gold" onclick="payLifetimeMpesa()">One Time Payment - 3000</button>
+      </section>
+
+      <!-- Create a Deal Section -->
       <section class="card">
         <div class="kyc-pill">1-DEVICE DRAFT · 30-MIN PENDING WINDOW</div>
         <h2>Create a Deal</h2>
@@ -624,16 +681,12 @@
           <button class="btn-gold" onclick="triggerDealUpload()">Upload Deal / Photo</button>
         </div>
         <div id="dealAlert" class="alert"></div>
-
-        <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border);" />
-        <h3 style="font-size: 18px; margin-bottom: 6px;">Your Deals</h3>
-        <div id="dealsList">Loading deals...</div>
       </section>
 
       <section class="card">
         <div class="kyc-pill">STRICT TERMS</div>
         <h2>Face-to-Face Agreement Rules</h2>
-        <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and complete payment within 30 minutes of drafting or uploading.</p>
+        <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and complete payment within 30 minutes of drafting or uploading (unless unlocked with One Time Payment - 3000).</p>
       </section>
     </div>
   </main>
@@ -661,6 +714,10 @@
     let currentUser = JSON.parse(localStorage.getItem('dealsPoaUser') || 'null');
     let cachedDeals = [];
 
+    function isLifetimeUser() {
+      return Boolean(currentUser && currentUser.plan_type === 'LIFETIME');
+    }
+
     function escapeAttr(val) {
       return String(val ?? '')
         .replace(/&/g, '&')
@@ -687,7 +744,10 @@
       document.getElementById('page2').classList.toggle('hidden', pageNum !== 2);
       document.getElementById('navPage1').classList.toggle('active', pageNum === 1);
       document.getElementById('navPage2').classList.toggle('active', pageNum === 2);
-      if (pageNum === 2) loadDeals();
+      if (pageNum === 2) {
+        refreshUserPlan();
+        loadDeals();
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -700,6 +760,32 @@
     function syncUI() {
       const label = currentUser?.full_name || currentUser?.username || (authToken ? 'Verified Account' : 'Guest (Create Account)');
       document.getElementById('profileBtnText').textContent = label;
+
+      const banner = document.getElementById('lifetimeBanner');
+      const btn = document.getElementById('oneTime3000Btn');
+      const title = document.getElementById('lifetimeTitle');
+      const desc = document.getElementById('lifetimeDesc');
+      const subtitle = document.getElementById('workspaceSubtitle');
+
+      if (isLifetimeUser()) {
+        banner.classList.add('active-plan');
+        title.textContent = 'Lifetime Free Access Active';
+        desc.textContent = 'You unlocked unlimited FREE deals and uploads on Deals Poa with no per-deal fee or 30-minute expiry.';
+        btn.textContent = 'Lifetime Free Active ✓';
+        btn.disabled = true;
+        if (subtitle) {
+          subtitle.textContent = 'Lifetime plan active: all drafted and uploaded deals are automatically FREE and PAID.';
+        }
+      } else {
+        banner.classList.remove('active-plan');
+        title.textContent = 'Unlock Deals Poa Forever';
+        desc.textContent = 'Pay once via M-Pesa and use the entire website for FREE—create & upload unlimited deals with zero 30-minute expiry.';
+        btn.textContent = 'One Time Payment - 3000';
+        btn.disabled = false;
+        if (subtitle) {
+          subtitle.textContent = 'Unpaid drafted or uploaded deals stay PENDING for 30 minutes before automatic removal.';
+        }
+      }
     }
 
     function saveSession(token, user) {
@@ -710,6 +796,24 @@
       if (currentUser) localStorage.setItem('dealsPoaUser', JSON.stringify(currentUser));
       else localStorage.removeItem('dealsPoaUser');
       syncUI();
+    }
+
+    async function refreshUserPlan() {
+      if (!authToken) return;
+      try {
+        const res = await fetch(`${API_BASE}/auth/me`, {
+          headers: { Authorization: `Bearer ${authToken}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) {
+            currentUser = { ...(currentUser || {}), ...data.user };
+            localStorage.setItem('dealsPoaUser', JSON.stringify(currentUser));
+            syncUI();
+            renderDealsList();
+          }
+        }
+      } catch (_) {}
     }
 
     function handleProfileClick() {
@@ -732,7 +836,7 @@
         ['Date of Birth', u.dob || '—'],
         ['Sex', u.sex || '—'],
         ['Home Address', u.home_address || '—'],
-        ['Plan Type', u.plan_type || 'NONE']
+        ['Plan Type', u.plan_type === 'LIFETIME' ? 'LIFETIME (FREE FOREVER)' : (u.plan_type || 'NONE')]
       ];
       document.getElementById('profileDetails').innerHTML = rows
         .map(([k, v]) => `<div class="profile-row"><strong>${escapeAttr(k)}</strong><span>${escapeAttr(v)}</span></div>`)
@@ -809,6 +913,9 @@
     }
 
     function triggerDealUpload() {
+      if (!authToken) {
+        return showAlert('dealAlert', 'Please log in or register first before uploading a deal.', true);
+      }
       const input = document.getElementById('deal_doc_input');
       input.value = '';
       input.click();
@@ -870,42 +977,49 @@
 
     function renderDealsList() {
       const list = document.getElementById('dealsList');
+      const freeAccess = isLifetimeUser();
+
       const activeDeals = cachedDeals.filter((raw) => {
         const d = parseDealDisplay(raw);
+        if (freeAccess || d.paymentStatus === 'PAID') return true;
         return !(d.paymentStatus === 'PENDING' && d.remainingMs <= 0);
       });
 
       if (!activeDeals.length) {
-        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No active deals. Draft or upload a deal and pay within 30 minutes to keep it.</p>';
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No active deals. Draft or upload a deal below to get started.</p>';
         return;
       }
 
       list.innerHTML = activeDeals.map((raw) => {
         const d = parseDealDisplay(raw);
-        const suggestedPay = d.amount > 0 ? d.amount : 200;
-        const countdownHtml = d.paymentStatus === 'PENDING'
+        const effectivePaymentStatus = (freeAccess && d.paymentStatus === 'PENDING') ? 'PAID' : d.paymentStatus;
+        const countdownHtml = (!freeAccess && effectivePaymentStatus === 'PENDING')
           ? `<div id="countdown_${d.id}" class="expiry-note">⏳ Unpaid PENDING expires in ${escapeAttr(formatRemaining(d.remainingMs))}</div>`
           : '';
 
+        const paymentControlsHtml = (freeAccess || effectivePaymentStatus === 'PAID')
+          ? `<div class="free-badge">✓ Unlocked (${freeAccess ? 'Lifetime Free Access' : 'Paid'})</div>`
+          : `
+            <div class="mpesa-bar">
+              <input id="mpesa_phone_${d.id}" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX / 2547..." />
+              <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id})">Pay via M-Pesa (KES 200)</button>
+            </div>
+          `;
+
         return `
           <div id="deal_card_${d.id}" class="deal-card">
-            <h4>${escapeAttr(d.title)} — KES ${escapeAttr(d.amount)} (${escapeAttr(d.status)} · ${escapeAttr(d.paymentStatus)})</h4>
+            <h4>${escapeAttr(d.title)} — KES ${escapeAttr(d.amount)} (${escapeAttr(d.status)} · ${escapeAttr(effectivePaymentStatus)})</h4>
             <p>${escapeAttr(d.terms)}</p>
             ${countdownHtml}
             ${d.documentFile ? `<a class="doc-link" href="${escapeAttr(d.documentFile)}" target="_blank">📎 View Uploaded Deal File: ${escapeAttr(d.documentName)}</a>` : ''}
-            <div class="mpesa-bar">
-              <input id="mpesa_phone_${d.id}" type="tel" inputmode="tel" autocomplete="tel" placeholder="07XXXXXXXX / 2547..." />
-              <input id="mpesa_amt_${d.id}" type="number" inputmode="numeric" min="1" value="${suggestedPay}" title="Amount (KES)" />
-              <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="payDealMpesa(${d.id}, ${suggestedPay})">Pay via M-Pesa</button>
-            </div>
+            ${paymentControlsHtml}
           </div>
         `;
       }).join('');
     }
 
-    // Update countdown text in-place every second without destroying focused inputs
     setInterval(() => {
-      if (!cachedDeals.length) return;
+      if (!cachedDeals.length || isLifetimeUser()) return;
       let removedAny = false;
 
       cachedDeals = cachedDeals.filter((raw) => {
@@ -933,6 +1047,10 @@
     }, 1000);
 
     async function createDeal() {
+      if (!authToken) {
+        return showAlert('dealAlert', 'Please log in or register first before creating a deal.', true);
+      }
+
       const titleInput = document.getElementById('deal_title');
       const amountInput = document.getElementById('deal_amount');
       const termsInput = document.getElementById('deal_terms');
@@ -948,74 +1066,158 @@
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+            'Authorization': `Bearer ${authToken}`
           },
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (!res.ok) return showAlert('dealAlert', data.error || data.message || 'Could not create deal.', true);
+        if (!res.ok) {
+          return showAlert('dealAlert', data.error || data.message || 'Could not create deal.', true);
+        }
 
         titleInput.value = '';
         amountInput.value = '';
         termsInput.value = '';
-        showAlert('dealAlert', data.message || 'Deal created. Pay within 30 minutes before it expires.');
+        showAlert('dealAlert', data.message || 'Deal created.');
         loadDeals();
       } catch (err) {
-        showAlert('dealAlert', 'Network error: ' + err.message, true);
-      }
-    }
-
-    async function payDealMpesa(dealId, defaultAmount) {
-      const phoneInput = document.getElementById(`mpesa_phone_${dealId}`);
-      const amountInput = document.getElementById(`mpesa_amt_${dealId}`);
-      const phone = (phoneInput?.value || '').trim();
-      const amount = Number(amountInput?.value || defaultAmount);
-
-      if (!phone) {
-        return showAlert('dealAlert', 'Enter an M-Pesa phone number (e.g. 0712345678) first.', true);
-      }
-
-      try {
-        showAlert('dealAlert', `Sending M-Pesa prompt for KES ${amount} to ${phone}...`);
-        const res = await fetch(`${API_BASE}/mpesa/stkpush`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
-          },
-          body: JSON.stringify({ deal_id: dealId, phone, amount })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          return showAlert('dealAlert', data.error || data.message || 'Could not trigger M-Pesa prompt.', true);
-        }
-        showAlert('dealAlert', data.message || 'M-Pesa prompt sent to your phone.');
-      } catch (err) {
-        showAlert('dealAlert', 'Network error triggering M-Pesa: ' + err.message, true);
+        showAlert('dealAlert', 'Network error creating deal: ' + err.message, true);
       }
     }
 
     async function loadDeals() {
       const list = document.getElementById('dealsList');
+      if (!authToken) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">Log in on Step 1 to view and manage your deals.</p>';
+        return;
+      }
+
       try {
         const res = await fetch(`${API_BASE}/deals`, {
-          headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+          headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = await res.json();
         if (!res.ok) {
-          list.innerHTML = `<p style="color:#6b7280;font-size:13px;">${escapeAttr(data.error || data.message || 'Unable to load deals.')}</p>`;
+          list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">${escapeAttr(data.error || 'Failed to load deals.')}</p>`;
           return;
         }
-        cachedDeals = Array.isArray(data) ? data : (data.deals || []);
+        cachedDeals = Array.isArray(data.deals) ? data.deals : [];
         renderDealsList();
       } catch (err) {
-        list.innerHTML = `<p style="color:#6b7280;font-size:13px;">Error loading deals: ${escapeAttr(err.message)}</p>`;
+        list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">Network error: ${escapeAttr(err.message)}</p>`;
+      }
+    }
+
+    async function payDealMpesa(dealId) {
+      if (!authToken) {
+        return showAlert('dealAlert', 'Please log in first before paying via M-Pesa.', true);
+      }
+      const phoneInput = document.getElementById(`mpesa_phone_${dealId}`);
+      const phone = (phoneInput?.value || '').trim();
+      if (!phone) {
+        return showAlert('dealAlert', 'Enter a Safaricom M-Pesa number (e.g. 0712345678) first.', true);
+      }
+
+      try {
+        showAlert('dealAlert', 'Sending KES 200 M-Pesa prompt...');
+        const res = await fetch(`${API_BASE}/mpesa/stkpush`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({
+            phone,
+            deal_id: dealId,
+            payment_type: 'DEAL'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('dealAlert', data.error || 'Failed to send M-Pesa prompt.', true);
+        }
+        showAlert('dealAlert', data.message || 'M-Pesa prompt sent. Enter your PIN on your phone.');
+
+        let checks = 0;
+        const interval = setInterval(async () => {
+          checks++;
+          await loadDeals();
+          const updated = cachedDeals.find((d) => Number(d.id) === Number(dealId));
+          if ((updated && updated.payment_status === 'PAID') || checks >= 12) {
+            clearInterval(interval);
+            if (updated && updated.payment_status === 'PAID') {
+              showAlert('dealAlert', `Deal #${dealId} payment confirmed via M-Pesa!`);
+            }
+          }
+        }, 5000);
+      } catch (err) {
+        showAlert('dealAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function payLifetimeMpesa() {
+      if (!authToken) {
+        return showAlert('dealAlert', 'Please log in or register first before paying KES 3,000 for Lifetime Free Access.', true);
+      }
+      if (isLifetimeUser()) {
+        return showAlert('dealAlert', 'Your account already has Lifetime Free Access active.');
+      }
+
+      const phone = prompt('Enter your Safaricom M-Pesa number to pay KES 3,000 once for FREE unlimited access (e.g. 0712345678):');
+      if (!phone || !phone.trim()) return;
+
+      const btn = document.getElementById('oneTime3000Btn');
+      btn.disabled = true;
+      btn.textContent = 'Sending KES 3,000 Prompt...';
+
+      try {
+        showAlert('dealAlert', 'Sending KES 3,000 One Time Payment prompt...');
+        const res = await fetch(`${API_BASE}/mpesa/stkpush`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({
+            phone: phone.trim(),
+            payment_type: 'LIFETIME'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.textContent = 'One Time Payment - 3000';
+          return showAlert('dealAlert', data.error || 'Failed to initiate KES 3,000 prompt.', true);
+        }
+
+        showAlert('dealAlert', data.message || 'M-Pesa prompt sent for KES 3,000. Enter your PIN on your phone.');
+
+        let checks = 0;
+        const interval = setInterval(async () => {
+          checks++;
+          await refreshUserPlan();
+          if (isLifetimeUser()) {
+            clearInterval(interval);
+            await loadDeals();
+            showAlert('dealAlert', 'One Time Payment - 3000 confirmed! Deals Poa is now FREE for your account.');
+          } else if (checks >= 12) {
+            clearInterval(interval);
+            if (!isLifetimeUser()) {
+              btn.disabled = false;
+              btn.textContent = 'One Time Payment - 3000';
+            }
+          }
+        }, 5000);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'One Time Payment - 3000';
+        showAlert('dealAlert', 'Network error: ' + err.message, true);
       }
     }
 
     syncUI();
     if (authToken) {
-      goToPage(2);
+      refreshUserPlan();
     }
   </script>
 </body>
