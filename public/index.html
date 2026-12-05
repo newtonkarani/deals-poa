@@ -446,6 +446,50 @@
       font-size: 13px;
     }
 
+    /* Deal Status Badges & Controls */
+    .status-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .status-ON { background: #dcfce7; color: #14532d; }
+    .status-COMPLETION_REQUESTED { background: #fef3c7; color: #92400e; }
+    .status-COMPLETED { background: #dbeafe; color: #1e40af; }
+    .status-DISPUTED { background: #fee2e2; color: #991b1b; }
+    .status-CANCELLED { background: #e5e7eb; color: #374151; }
+
+    .status-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #d1d5db;
+      align-items: center;
+    }
+    .status-note-input {
+      flex: 1 1 220px;
+      min-width: 180px;
+      max-width: 340px;
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    .audit-line {
+      font-size: 12px;
+      color: #4b5563;
+      margin-top: 4px;
+    }
+    .locked-note {
+      font-size: 12px;
+      font-weight: 700;
+      color: #374151;
+      margin-top: 8px;
+    }
+
     /* Profile Modal */
     .modal-backdrop {
       position: fixed;
@@ -992,7 +1036,10 @@
 
       list.innerHTML = activeDeals.map((raw) => {
         const d = parseDealDisplay(raw);
+        const dealStatus = String(raw.status || d.status || 'ON').toUpperCase();
         const effectivePaymentStatus = (freeAccess && d.paymentStatus === 'PENDING') ? 'PAID' : d.paymentStatus;
+        const isLocked = dealStatus === 'COMPLETED' || dealStatus === 'CANCELLED';
+
         const countdownHtml = (!freeAccess && effectivePaymentStatus === 'PENDING')
           ? `<div id="countdown_${d.id}" class="expiry-note">⏳ Unpaid PENDING expires in ${escapeAttr(formatRemaining(d.remainingMs))}</div>`
           : '';
@@ -1006,13 +1053,46 @@
             </div>
           `;
 
+        const auditHtml = (raw.status_note || raw.status_updated_by)
+          ? `<div class="audit-line">
+               ${raw.status_note ? `<strong>Note:</strong> ${escapeAttr(raw.status_note)}` : ''}
+               ${raw.status_updated_by ? ` · <em>Updated by ${escapeAttr(raw.status_updated_by)}</em>` : ''}
+             </div>`
+          : '';
+
+        let statusControlsHtml = '';
+        if (isLocked) {
+          statusControlsHtml = `<div class="locked-note">🔒 Deal locked as ${escapeAttr(dealStatus)}</div>`;
+        } else {
+          const completeBtnLabel = dealStatus === 'COMPLETION_REQUESTED' ? 'Confirm Completed' : 'Mark Completed';
+          const resumeBtnHtml = dealStatus === 'DISPUTED'
+            ? `<button class="btn-outline" style="padding:7px 12px;font-size:12px;" onclick="updateDealStatus(${d.id}, 'ON')">Resume ON</button>`
+            : '';
+
+          statusControlsHtml = `
+            <div class="status-controls">
+              <input id="status_note_${d.id}" class="status-note-input" type="text" placeholder="Reason (required for Dispute / Cancel)..." value="${escapeAttr(raw.status_note || '')}" />
+              <button class="btn-green" style="padding:7px 12px;font-size:12px;" onclick="updateDealStatus(${d.id}, 'COMPLETED')">${completeBtnLabel}</button>
+              ${resumeBtnHtml}
+              <button class="btn-outline" style="padding:7px 12px;font-size:12px;color:#991b1b;border-color:#fca5a5;" onclick="updateDealStatus(${d.id}, 'DISPUTED')">Raise Dispute</button>
+              <button class="btn-outline" style="padding:7px 12px;font-size:12px;color:#374151;" onclick="updateDealStatus(${d.id}, 'CANCELLED')">Cancel Deal</button>
+            </div>
+          `;
+        }
+
         return `
           <div id="deal_card_${d.id}" class="deal-card">
-            <h4>${escapeAttr(d.title)} — KES ${escapeAttr(d.amount)} (${escapeAttr(d.status)} · ${escapeAttr(effectivePaymentStatus)})</h4>
+            <h4>
+              ${escapeAttr(d.title)} — KES ${escapeAttr(d.amount)}
+              <span class="status-badge status-${escapeAttr(dealStatus)}">${escapeAttr(dealStatus)}</span>
+              <span style="font-size:12px;color:#4b5563;font-weight:600;">(${escapeAttr(effectivePaymentStatus)})</span>
+            </h4>
             <p>${escapeAttr(d.terms)}</p>
+            ${auditHtml}
             ${countdownHtml}
             ${d.documentFile ? `<a class="doc-link" href="${escapeAttr(d.documentFile)}" target="_blank">📎 View Uploaded Deal File: ${escapeAttr(d.documentName)}</a>` : ''}
             ${paymentControlsHtml}
+            ${statusControlsHtml}
           </div>
         `;
       }).join('');
@@ -1045,6 +1125,38 @@
         }
       }
     }, 1000);
+
+    async function updateDealStatus(dealId, targetStatus) {
+      if (!authToken) {
+        return showAlert('dealAlert', 'Please log in first before updating deal status.', true);
+      }
+
+      const noteInput = document.getElementById(`status_note_${dealId}`);
+      const note = (noteInput?.value || '').trim();
+
+      if ((targetStatus === 'DISPUTED' || targetStatus === 'CANCELLED') && !note) {
+        return showAlert('dealAlert', `Enter a brief reason in the note box before marking a deal as ${targetStatus}.`, true);
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/deals/${dealId}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ status: targetStatus, note })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('dealAlert', data.error || 'Failed to update deal status.', true);
+        }
+        showAlert('dealAlert', data.message || `Deal #${dealId} updated to ${targetStatus}.`);
+        await loadDeals();
+      } catch (err) {
+        showAlert('dealAlert', 'Network error updating deal status: ' + err.message, true);
+      }
+    }
 
     async function createDeal() {
       if (!authToken) {
