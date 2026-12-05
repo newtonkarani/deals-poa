@@ -252,8 +252,51 @@
     .card .lead {
       color: var(--muted);
       font-size: 14px;
-      line-height: 1.45;
+      line-height: 1.5;
       margin-bottom: 18px;
+    }
+
+    /* About & Contact Highlights */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (min-width: 640px) {
+      .feature-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .feature-box {
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .feature-box h4 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--green-dark);
+      margin-bottom: 5px;
+    }
+    .feature-box p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .contact-highlight {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 12px;
+      padding: 18px;
+      margin: 14px 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--green-dark);
+    }
+    .contact-highlight a {
+      color: var(--green-mid);
+      text-decoration: underline;
+      word-break: break-all;
     }
 
     /* One-Time Payment - 3000 Banner */
@@ -490,6 +533,35 @@
       margin-top: 8px;
     }
 
+    /* Footer */
+    .site-footer {
+      max-width: 920px;
+      margin: 12px auto 28px;
+      padding: 16px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .footer-links button {
+      background: none;
+      border: none;
+      color: var(--green-dark);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
     /* Profile Modal */
     .modal-backdrop {
       position: fixed;
@@ -528,7 +600,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-row">
-        <div class="brand-left">
+        <div class="brand-left" style="cursor:pointer;" onclick="goToPage(1)">
           <div class="shield-box">🛡</div>
           <span class="brand-title">Deals Poa</span>
           <span class="ke-badge">KENYA</span>
@@ -546,6 +618,12 @@
         </button>
         <button id="navPage2" class="step-tab" onclick="goToPage(2)">
           <span class="step-num">2</span> Deals & Workspace
+        </button>
+        <button id="navPage3" class="step-tab" onclick="goToPage(3)">
+          <span class="step-num">i</span> About Us
+        </button>
+        <button id="navPage4" class="step-tab" onclick="goToPage(4)">
+          <span class="step-num">✉</span> Contact Us
         </button>
         <button class="step-tab" onclick="handleProfileClick()">
           <span class="step-num">☺</span> My Profile
@@ -733,7 +811,71 @@
         <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and complete payment within 30 minutes of drafting or uploading (unless unlocked with One Time Payment - 3000).</p>
       </section>
     </div>
+
+    <!-- ==================== PAGE 3: ABOUT US ==================== -->
+    <div id="page3" class="hidden">
+      <section class="card" style="margin-top: 18px;">
+        <div class="kyc-pill">ABOUT DEALS POA KENYA</div>
+        <h2>About Us</h2>
+        <p class="lead">Deals Poa KENYA is a digital face-to-face agreement platform built to help individuals, traders, service providers, and businesses record clear, verifiable commitments on the spot.</p>
+        <p class="lead">Every day across Kenya, valuable deals fail or turn into disputes because verbal promises or scattered paper notes lack verified identity and clear terms. Deals Poa bridges that gap in minutes.</p>
+
+        <div class="feature-grid">
+          <div class="feature-box">
+            <h4>1. Verified Party Identity (KYC)</h4>
+            <p>Users register with full legal details, Passport photo, and National ID verification so both sides know exactly who they are transacting with.</p>
+          </div>
+          <div class="feature-box">
+            <h4>2. Digital Drafts & Paper Uploads</h4>
+            <p>Draft structured terms together on one device or snap a photo of a handwritten/signed agreement to store it safely in your workspace.</p>
+          </div>
+          <div class="feature-box">
+            <h4>3. Transparent Deal Lifecycle</h4>
+            <p>Track every agreement from active (<strong>ON</strong>) through completion sign-off (<strong>COMPLETED</strong>), dispute flagging (<strong>DISPUTED</strong>), or cancellation with a permanent audit note.</p>
+          </div>
+          <div class="feature-box">
+            <h4>4. Simple M-Pesa Access</h4>
+            <p>Unlock individual deals for <strong>KES 200</strong> via M-Pesa STK Push, or choose the <strong>One Time Payment - 3000</strong> pass for unlimited free deals forever.</p>
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-top: 18px;">
+          <button class="btn-green" onclick="goToPage(2)">Go to Deals Workspace</button>
+          <button class="btn-outline" onclick="goToPage(4)">Contact Us</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== PAGE 4: CONTACT US ==================== -->
+    <div id="page4" class="hidden">
+      <section class="card" style="margin-top: 18px;">
+        <div class="kyc-pill">SUPPORT & INQUIRIES</div>
+        <h2>Contact Us</h2>
+        <p class="lead">Have questions about setting up an agreement, verifying an account, or using Deals Poa KENYA? Reach out directly via email below.</p>
+
+        <div class="contact-highlight">
+          For more inquiries Email : <a href="mailto:karaninewton3@gmail.com">karaninewton3@gmail.com</a>
+        </div>
+
+        <div class="btn-row">
+          <a href="mailto:karaninewton3@gmail.com?subject=Deals%20Poa%20KENYA%20Inquiry" class="btn-green" style="text-decoration:none; display:inline-block;">Send Email Now</a>
+          <button class="btn-outline" onclick="copySupportEmail()">Copy Email Address</button>
+          <button class="btn-outline" onclick="goToPage(1)">Back to Home</button>
+        </div>
+        <div id="contactAlert" class="alert"></div>
+      </section>
+    </div>
   </main>
+
+  <footer class="site-footer">
+    <div><strong>Deals Poa KENYA</strong> · Binding Face-to-Face Agreements</div>
+    <div class="footer-links">
+      <button type="button" onclick="goToPage(1)">Home</button>
+      <button type="button" onclick="goToPage(2)">Deals</button>
+      <button type="button" onclick="goToPage(3)">About Us</button>
+      <button type="button" onclick="goToPage(4)">Contact Us</button>
+    </div>
+  </footer>
 
   <!-- ==================== PROFILE DETAILS MODAL ==================== -->
   <div id="profileModal" class="modal-backdrop" onclick="if(event.target===this) closeProfileModal()">
@@ -784,10 +926,12 @@
     }
 
     function goToPage(pageNum) {
-      document.getElementById('page1').classList.toggle('hidden', pageNum !== 1);
-      document.getElementById('page2').classList.toggle('hidden', pageNum !== 2);
-      document.getElementById('navPage1').classList.toggle('active', pageNum === 1);
-      document.getElementById('navPage2').classList.toggle('active', pageNum === 2);
+      [1, 2, 3, 4].forEach((n) => {
+        const pageEl = document.getElementById(`page${n}`);
+        const navEl = document.getElementById(`navPage${n}`);
+        if (pageEl) pageEl.classList.toggle('hidden', pageNum !== n);
+        if (navEl) navEl.classList.toggle('active', pageNum === n);
+      });
       if (pageNum === 2) {
         refreshUserPlan();
         loadDeals();
@@ -795,8 +939,20 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function copySupportEmail() {
+      const email = 'karaninewton3@gmail.com';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email)
+          .then(() => showAlert('contactAlert', 'Copied karaninewton3@gmail.com to clipboard.'))
+          .catch(() => showAlert('contactAlert', 'Email: karaninewton3@gmail.com'));
+      } else {
+        showAlert('contactAlert', 'Email: karaninewton3@gmail.com');
+      }
+    }
+
     function showAlert(id, msg, isError = false) {
       const el = document.getElementById(id);
+      if (!el) return;
       el.textContent = msg;
       el.className = 'alert ' + (isError ? 'err' : 'ok');
     }
