@@ -322,6 +322,13 @@
       font-weight: 700;
       margin-bottom: 14px;
     }
+    .fixture-picker-box {
+      background: #f9fafb;
+      border: 1px solid #d1d5db;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
     .live-scoreboard {
       background: #064e3b;
       color: #fff;
@@ -905,11 +912,18 @@
 
         <!-- SPORTS BETTING PANEL -->
         <div id="sportsBettingPanel">
-          <div class="grid two-col">
-            <div>
-              <label for="sbet_fixture_id">Live Match Fixture ID</label>
-              <input id="sbet_fixture_id" type="text" placeholder="e.g. 1208021" />
+          <div class="fixture-picker-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <label for="fixtureSearchInput" style="margin:0;">Pick a Live or Today's Match (No Match ID Needed)</label>
+              <button type="button" class="btn-outline" style="padding:6px 12px; font-size:12px;" onclick="loadSelectableFixtures()">Load Live Matches</button>
             </div>
+            <input id="fixtureSearchInput" type="text" placeholder="Filter by team or league (e.g. Arsenal, Man City, Premier League)..." oninput="filterFixturesDropdown()" style="margin-bottom:8px;" />
+            <select id="fixtureSelect" onchange="handleFixtureDropdownChange()">
+              <option value="">-- Tap "Load Live Matches" or select a match --</option>
+            </select>
+          </div>
+
+          <div class="grid two-col">
             <div>
               <label for="sbet_pick">Your Pick (User 1)</label>
               <select id="sbet_pick">
@@ -918,12 +932,16 @@
               </select>
             </div>
             <div>
-              <label for="sbet_home_team">Home Team (Auto-filled from API if blank)</label>
-              <input id="sbet_home_team" type="text" placeholder="Manchester United" />
+              <label for="sbet_fixture_id">Match Fixture ID (Auto-filled on pick)</label>
+              <input id="sbet_fixture_id" type="text" placeholder="Auto-filled from selected match" />
             </div>
             <div>
-              <label for="sbet_away_team">Away Team (Auto-filled from API if blank)</label>
-              <input id="sbet_away_team" type="text" placeholder="Chelsea" />
+              <label for="sbet_home_team">Home Team</label>
+              <input id="sbet_home_team" type="text" placeholder="Home Team" />
+            </div>
+            <div>
+              <label for="sbet_away_team">Away Team</label>
+              <input id="sbet_away_team" type="text" placeholder="Away Team" />
             </div>
             <div>
               <label for="sbet_stake">Stake Per User (KES)</label>
@@ -1081,6 +1099,7 @@
     let cachedDeals = [];
     let cachedBets = [];
     let cachedSportsBets = [];
+    let cachedSelectableFixtures = [];
     let activeBettingTab = 'sports';
 
     function isLifetimeUser() {
@@ -1121,6 +1140,9 @@
     function refreshActiveBettingTab() {
       if (activeBettingTab === 'sports') {
         loadSportsBets();
+        if (!cachedSelectableFixtures.length && authToken) {
+          loadSelectableFixtures(true);
+        }
       } else {
         loadBets();
       }
@@ -1519,7 +1541,68 @@
       }
     }, 1000);
 
-    // ==================== SPORTS BETTING FRONTEND + LIVE SCOREBOARD ====================
+    // ==================== SPORTS BETTING FRONTEND + FIXTURE PICKER + LIVE SCOREBOARD ====================
+    async function loadSelectableFixtures(silent = false) {
+      if (!authToken) return;
+      try {
+        const res = await fetch(`${API_BASE}/sports/fixtures`, {
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (!silent) showAlert('sportsBetAlert', data.error || 'Could not load matches.', true);
+          return;
+        }
+        cachedSelectableFixtures = Array.isArray(data.fixtures) ? data.fixtures : [];
+        filterFixturesDropdown();
+        if (!silent) {
+          showAlert(
+            'sportsBetAlert',
+            cachedSelectableFixtures.length
+              ? `Loaded ${cachedSelectableFixtures.length} matches. Pick one from the dropdown above.`
+              : 'No live or today fixtures returned yet. You can still type a Fixture ID manually.'
+          );
+        }
+      } catch (err) {
+        if (!silent) showAlert('sportsBetAlert', 'Network error loading matches: ' + err.message, true);
+      }
+    }
+
+    function filterFixturesDropdown() {
+      const select = document.getElementById('fixtureSelect');
+      if (!select) return;
+      const query = (document.getElementById('fixtureSearchInput')?.value || '').trim().toLowerCase();
+
+      const filtered = cachedSelectableFixtures.filter((f) => {
+        if (!query) return true;
+        const hay = `${f.league} ${f.home_team} ${f.away_team} ${f.fixture_id}`.toLowerCase();
+        return hay.includes(query);
+      });
+
+      select.innerHTML =
+        '<option value="">-- Select a match from the list --</option>' +
+        filtered
+          .map((f) => {
+            const badge = f.is_live ? 'LIVE' : f.clock;
+            const label = `[${badge}] ${f.home_team} ${f.home_goals} - ${f.away_goals} ${f.away_team} (${f.league})`;
+            return `<option value="${escapeAttr(f.fixture_id)}">${escapeAttr(label)}</option>`;
+          })
+          .join('');
+    }
+
+    function handleFixtureDropdownChange() {
+      const select = document.getElementById('fixtureSelect');
+      const chosenId = select?.value || '';
+      if (!chosenId) return;
+
+      const match = cachedSelectableFixtures.find((f) => String(f.fixture_id) === String(chosenId));
+      if (!match) return;
+
+      document.getElementById('sbet_fixture_id').value = match.fixture_id;
+      document.getElementById('sbet_home_team').value = match.home_team;
+      document.getElementById('sbet_away_team').value = match.away_team;
+    }
+
     async function loadSportsBets() {
       const list = document.getElementById('sportsBetsList');
       if (!authToken) {
@@ -1547,7 +1630,7 @@
       const list = document.getElementById('sportsBetsList');
       if (!list) return;
       if (!cachedSportsBets.length) {
-        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No sports bets yet. Enter a live match Fixture ID above to create one.</p>';
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No sports bets yet. Pick a live match above to create one.</p>';
         return;
       }
 
@@ -1589,7 +1672,7 @@
         return `
           <div class="bet-card">
             <h4>
-              Sports Bet #${escapeAttr(b.id)} · Fixture #${escapeAttr(b.fixture_id)}
+              Sports Bet #${escapeAttr(b.id)} · ${escapeAttr(b.home_team)} vs ${escapeAttr(b.away_team)}
               <span class="pot-pill">Winner Takes KES ${escapeAttr(totalPot)}</span>
               <span class="status-badge status-ON">${escapeAttr(b.status)}</span>
             </h4>
@@ -1629,7 +1712,7 @@
       const phone = document.getElementById('sbet_phone').value.trim();
 
       try {
-        showAlert('sportsBetAlert', 'Checking fixture & sending M-Pesa stake prompt...');
+        showAlert('sportsBetAlert', 'Verifying match & sending M-Pesa stake prompt...');
         const res = await fetch(`${API_BASE}/sports-bets`, {
           method: 'POST',
           headers: {
