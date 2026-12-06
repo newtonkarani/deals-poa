@@ -299,6 +299,79 @@
       word-break: break-all;
     }
 
+    /* Betting & Live Scoreboard */
+    .wallet-box {
+      background: #ecfdf5;
+      border: 1px solid #6ee7b7;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .fee-summary-box {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+    .live-scoreboard {
+      background: #064e3b;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin: 8px 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .live-score-main {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+    .live-clock-pill {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .bet-card {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 10px;
+    }
+    .bet-meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 6px 0;
+      line-height: 1.5;
+    }
+    .pot-pill {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
     /* One-Time Payment - 3000 Banner */
     .lifetime-banner {
       background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
@@ -337,6 +410,7 @@
       border-radius: 10px;
       gap: 4px;
       margin-bottom: 16px;
+      flex-wrap: wrap;
     }
     .mode-btn {
       border: none;
@@ -619,6 +693,9 @@
         <button id="navPage2" class="step-tab" onclick="goToPage(2)">
           <span class="step-num">2</span> Deals & Workspace
         </button>
+        <button id="navPage5" class="step-tab" onclick="goToPage(5)">
+          <span class="step-num">★</span> Betting
+        </button>
         <button id="navPage3" class="step-tab" onclick="goToPage(3)">
           <span class="step-num">i</span> About Us
         </button>
@@ -672,7 +749,6 @@
           <button id="modeLoginBtn" class="mode-btn" onclick="setAuthMode('login')">Login</button>
         </div>
 
-        <!-- REGISTER FORM -->
         <div id="registerForm">
           <div class="grid two-col">
             <div>
@@ -723,7 +799,6 @@
           </div>
         </div>
 
-        <!-- LOGIN FORM -->
         <div id="loginForm" class="hidden">
           <div class="grid two-col">
             <div>
@@ -747,7 +822,6 @@
 
     <!-- ==================== PAGE 2: WORKSPACE & DEALS ==================== -->
     <div id="page2" class="hidden">
-      <!-- Agreements & Deals Section -->
       <section class="card" style="margin-top: 18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
@@ -766,7 +840,6 @@
         <div id="dealsList">Loading deals...</div>
       </section>
 
-      <!-- One Time Payment - 3000 Button between Agreements & Deals and Create a Deal -->
       <section id="lifetimeBanner" class="lifetime-banner">
         <div>
           <h3 id="lifetimeTitle">Unlock Deals Poa Forever</h3>
@@ -775,7 +848,6 @@
         <button id="oneTime3000Btn" class="btn-gold" onclick="payLifetimeMpesa()">One Time Payment - 3000</button>
       </section>
 
-      <!-- Create a Deal Section -->
       <section class="card">
         <div class="kyc-pill">1-DEVICE DRAFT · 30-MIN PENDING WINDOW</div>
         <h2>Create a Deal</h2>
@@ -794,7 +866,6 @@
           <textarea id="deal_terms" rows="3" placeholder="Enter deliverables, deadlines, and terms..."></textarea>
         </div>
 
-        <!-- Hidden file input triggered right next to Refresh Deals -->
         <input id="deal_doc_input" type="file" accept="image/*,.pdf,.doc,.docx" capture="environment" class="hidden" onchange="handleDealFileSelected(event)" />
 
         <div class="btn-row">
@@ -809,6 +880,113 @@
         <div class="kyc-pill">STRICT TERMS</div>
         <h2>Face-to-Face Agreement Rules</h2>
         <p class="lead" style="margin-bottom:0;">Both parties verify KYC identity, review agreement terms face-to-face, and complete payment within 30 minutes of drafting or uploading (unless unlocked with One Time Payment - 3000).</p>
+      </section>
+    </div>
+
+    <!-- ==================== PAGE 5: SEPARATED SPORTS & ANY-TOPIC BETTING ==================== -->
+    <div id="page5" class="hidden">
+      <section class="card" style="margin-top: 18px;">
+        <div class="kyc-pill">1v1 BETTING · KES 100 FEE + STAKE · WINNER TAKES POT</div>
+        <h2>1v1 Head-to-Head Betting</h2>
+        <p class="lead">Each player pays <strong>KES 100 betting fee + their matching stake</strong> (e.g. KES 100 + KES 500 = KES 600). Use <strong>Sports Betting</strong> for live match scores and automatic Full-Time API settlement, or <strong>Any-Topic Betting</strong> for custom real-world predictions.</p>
+
+        <div class="wallet-box">
+          <div>
+            <strong style="color:var(--green-dark);">Your Winnings Wallet:</strong>
+            <span id="walletBalanceDisplay" style="font-size:16px; font-weight:800; color:var(--green-mid); margin-left:6px;">KES 0</span>
+          </div>
+          <button class="btn-outline" style="padding:7px 14px; font-size:12px;" onclick="refreshActiveBettingTab(); refreshUserPlan();">Refresh All</button>
+        </div>
+
+        <div class="mode-switch">
+          <button id="tabSportsBetBtn" class="mode-btn active" onclick="switchBettingMode('sports')">Sports Betting (Live API FT)</button>
+          <button id="tabTopicBetBtn" class="mode-btn" onclick="switchBettingMode('topic')">Any-Topic Betting</button>
+        </div>
+
+        <!-- SPORTS BETTING PANEL -->
+        <div id="sportsBettingPanel">
+          <div class="grid two-col">
+            <div>
+              <label for="sbet_fixture_id">Live Match Fixture ID</label>
+              <input id="sbet_fixture_id" type="text" placeholder="e.g. 1208021" />
+            </div>
+            <div>
+              <label for="sbet_pick">Your Pick (User 1)</label>
+              <select id="sbet_pick">
+                <option value="HOME">HOME Team Win</option>
+                <option value="AWAY">AWAY Team Win</option>
+              </select>
+            </div>
+            <div>
+              <label for="sbet_home_team">Home Team (Auto-filled from API if blank)</label>
+              <input id="sbet_home_team" type="text" placeholder="Manchester United" />
+            </div>
+            <div>
+              <label for="sbet_away_team">Away Team (Auto-filled from API if blank)</label>
+              <input id="sbet_away_team" type="text" placeholder="Chelsea" />
+            </div>
+            <div>
+              <label for="sbet_stake">Stake Per User (KES)</label>
+              <input id="sbet_stake" type="number" min="10" value="500" oninput="updateBettingPreviews()" />
+            </div>
+            <div>
+              <label for="sbet_phone">Your M-Pesa Phone Number</label>
+              <input id="sbet_phone" type="tel" inputmode="tel" placeholder="0712345678" />
+            </div>
+          </div>
+
+          <div id="sportsBetFeePreview" class="fee-summary-box">
+            M-Pesa Prompt Total: KES 600 (KES 100 Betting Fee + KES 500 Stake) · Winner Takes Pot: KES 1,000 at Full-Time
+          </div>
+
+          <div class="btn-row">
+            <button id="createSportsBetBtn" class="btn-gold" onclick="createSportsBet()">Pay KES 600 & Create Sports Bet</button>
+          </div>
+          <div id="sportsBetAlert" class="alert"></div>
+
+          <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border);" />
+          <h3 style="font-size: 18px; margin-bottom: 6px;">Live Sports Bets & Scoreboard</h3>
+          <div id="sportsBetsList">Loading sports bets...</div>
+        </div>
+
+        <!-- ANY-TOPIC BETTING PANEL -->
+        <div id="topicBettingPanel" class="hidden">
+          <div class="grid two-col">
+            <div class="full-span">
+              <label for="bet_topic">What are you betting on? (Topic / Event)</label>
+              <input id="bet_topic" type="text" placeholder="e.g. Will it rain in Nairobi before 6 PM?" />
+            </div>
+            <div>
+              <label for="bet_option_a">User 1 Prediction (Your Side)</label>
+              <input id="bet_option_a" type="text" placeholder="e.g. Yes, it will rain" />
+            </div>
+            <div>
+              <label for="bet_option_b">User 2 Prediction (Opponent Side)</label>
+              <input id="bet_option_b" type="text" placeholder="e.g. No, it won't rain" />
+            </div>
+            <div>
+              <label for="bet_stake">Stake Per User (KES)</label>
+              <input id="bet_stake" type="number" min="10" value="500" oninput="updateBettingPreviews()" />
+            </div>
+            <div>
+              <label for="bet_phone">Your M-Pesa Phone Number</label>
+              <input id="bet_phone" type="tel" inputmode="tel" placeholder="0712345678" />
+            </div>
+          </div>
+
+          <div id="topicBetFeePreview" class="fee-summary-box">
+            M-Pesa Prompt Total: KES 600 (KES 100 Betting Fee + KES 500 Stake) · Winner Takes Pot: KES 1,000
+          </div>
+
+          <div class="btn-row">
+            <button id="createTopicBetBtn" class="btn-gold" onclick="createTopicBet()">Pay KES 600 & Post Bet</button>
+          </div>
+          <div id="betAlert" class="alert"></div>
+
+          <hr style="margin: 20px 0; border: none; border-top: 1px solid var(--border);" />
+          <h3 style="font-size: 18px; margin-bottom: 6px;">Open & Settled Any-Topic Bets</h3>
+          <div id="betsList">Loading bets...</div>
+        </div>
       </section>
     </div>
 
@@ -872,6 +1050,7 @@
     <div class="footer-links">
       <button type="button" onclick="goToPage(1)">Home</button>
       <button type="button" onclick="goToPage(2)">Deals</button>
+      <button type="button" onclick="goToPage(5)">Betting</button>
       <button type="button" onclick="goToPage(3)">About Us</button>
       <button type="button" onclick="goToPage(4)">Contact Us</button>
     </div>
@@ -896,9 +1075,13 @@
   <script>
     const API_BASE = '/api';
     const PENDING_TTL_MS = 30 * 60 * 1000;
+    const BET_ENTRY_FEE = 100;
     let authToken = localStorage.getItem('dealsPoaToken') || '';
     let currentUser = JSON.parse(localStorage.getItem('dealsPoaUser') || 'null');
     let cachedDeals = [];
+    let cachedBets = [];
+    let cachedSportsBets = [];
+    let activeBettingTab = 'sports';
 
     function isLifetimeUser() {
       return Boolean(currentUser && currentUser.plan_type === 'LIFETIME');
@@ -925,8 +1108,26 @@
       document.getElementById('authAlert').className = 'alert';
     }
 
+    function switchBettingMode(mode) {
+      activeBettingTab = mode === 'topic' ? 'topic' : 'sports';
+      const isSports = activeBettingTab === 'sports';
+      document.getElementById('sportsBettingPanel').classList.toggle('hidden', !isSports);
+      document.getElementById('topicBettingPanel').classList.toggle('hidden', isSports);
+      document.getElementById('tabSportsBetBtn').classList.toggle('active', isSports);
+      document.getElementById('tabTopicBetBtn').classList.toggle('active', !isSports);
+      refreshActiveBettingTab();
+    }
+
+    function refreshActiveBettingTab() {
+      if (activeBettingTab === 'sports') {
+        loadSportsBets();
+      } else {
+        loadBets();
+      }
+    }
+
     function goToPage(pageNum) {
-      [1, 2, 3, 4].forEach((n) => {
+      [1, 2, 3, 4, 5].forEach((n) => {
         const pageEl = document.getElementById(`page${n}`);
         const navEl = document.getElementById(`navPage${n}`);
         if (pageEl) pageEl.classList.toggle('hidden', pageNum !== n);
@@ -935,8 +1136,36 @@
       if (pageNum === 2) {
         refreshUserPlan();
         loadDeals();
+      } else if (pageNum === 5) {
+        refreshUserPlan();
+        updateBettingPreviews();
+        refreshActiveBettingTab();
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateBettingPreviews() {
+      const fee = isLifetimeUser() ? 0 : BET_ENTRY_FEE;
+
+      const sStake = Math.max(0, Math.round(Number(document.getElementById('sbet_stake')?.value || 0)));
+      const sTotal = sStake + fee;
+      const sPot = sStake * 2;
+      const sPreview = document.getElementById('sportsBetFeePreview');
+      const sBtn = document.getElementById('createSportsBetBtn');
+      if (sPreview) {
+        sPreview.textContent = `M-Pesa Prompt Total: KES ${sTotal} (KES ${fee} Betting Fee + KES ${sStake} Stake) · Winner Takes Pot: KES ${sPot} at Full-Time`;
+      }
+      if (sBtn) sBtn.textContent = `Pay KES ${sTotal} & Create Sports Bet`;
+
+      const tStake = Math.max(0, Math.round(Number(document.getElementById('bet_stake')?.value || 0)));
+      const tTotal = tStake + fee;
+      const tPot = tStake * 2;
+      const tPreview = document.getElementById('topicBetFeePreview');
+      const tBtn = document.getElementById('createTopicBetBtn');
+      if (tPreview) {
+        tPreview.textContent = `M-Pesa Prompt Total: KES ${tTotal} (KES ${fee} Betting Fee + KES ${tStake} Stake) · Winner Takes Pot: KES ${tPot}`;
+      }
+      if (tBtn) tBtn.textContent = `Pay KES ${tTotal} & Post Bet`;
     }
 
     function copySupportEmail() {
@@ -960,6 +1189,12 @@
     function syncUI() {
       const label = currentUser?.full_name || currentUser?.username || (authToken ? 'Verified Account' : 'Guest (Create Account)');
       document.getElementById('profileBtnText').textContent = label;
+
+      const walletEl = document.getElementById('walletBalanceDisplay');
+      if (walletEl) {
+        walletEl.textContent = `KES ${Number(currentUser?.wallet_balance || 0)}`;
+      }
+      updateBettingPreviews();
 
       const banner = document.getElementById('lifetimeBanner');
       const btn = document.getElementById('oneTime3000Btn');
@@ -1036,6 +1271,7 @@
         ['Date of Birth', u.dob || '—'],
         ['Sex', u.sex || '—'],
         ['Home Address', u.home_address || '—'],
+        ['Winnings Wallet', `KES ${Number(u.wallet_balance || 0)}`],
         ['Plan Type', u.plan_type === 'LIFETIME' ? 'LIFETIME (FREE FOREVER)' : (u.plan_type || 'NONE')]
       ];
       document.getElementById('profileDetails').innerHTML = rows
@@ -1078,7 +1314,8 @@
           dob: document.getElementById('dob').value,
           sex: document.getElementById('sex').value,
           home_address: document.getElementById('home_address').value.trim(),
-          plan_type: 'NONE'
+          plan_type: 'NONE',
+          wallet_balance: 0
         };
         saveSession(data.token || authToken, data.user || fallbackUser);
         goToPage(2);
@@ -1282,6 +1519,388 @@
       }
     }, 1000);
 
+    // ==================== SPORTS BETTING FRONTEND + LIVE SCOREBOARD ====================
+    async function loadSportsBets() {
+      const list = document.getElementById('sportsBetsList');
+      if (!authToken) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">Log in on Step 1 to view live sports bets.</p>';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/sports-bets`, {
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">${escapeAttr(data.error || 'Failed to load sports bets.')}</p>`;
+          return;
+        }
+        cachedSportsBets = Array.isArray(data.sports_bets) ? data.sports_bets : [];
+        renderSportsBetsList();
+      } catch (err) {
+        list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">Network error: ${escapeAttr(err.message)}</p>`;
+      }
+    }
+
+    function renderSportsBetsList() {
+      const list = document.getElementById('sportsBetsList');
+      if (!list) return;
+      if (!cachedSportsBets.length) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No sports bets yet. Enter a live match Fixture ID above to create one.</p>';
+        return;
+      }
+
+      const feeForJoiner = isLifetimeUser() ? 0 : BET_ENTRY_FEE;
+
+      list.innerHTML = cachedSportsBets.map((b) => {
+        const stake = Number(b.stake || 500);
+        const totalPot = stake * 2;
+        const joinTotalDue = stake + feeForJoiner;
+        const u1Team = b.user1_pick === 'HOME' ? b.home_team : b.away_team;
+        const u2Team = b.user1_pick === 'HOME' ? b.away_team : b.home_team;
+        const isSettled = b.status === 'SETTLED' || b.status === 'REFUNDED_DRAW';
+
+        const joinHtml = (!b.user2_paid && Number(b.user1_id) !== Number(currentUser?.id) && !isSettled)
+          ? `
+            <div class="mpesa-bar">
+              <input id="sjoin_phone_${b.id}" type="tel" placeholder="Your M-Pesa (07XXXXXXXX)" />
+              <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="joinSportsBet(${b.id})">
+                Back ${escapeAttr(u2Team)} (Pay KES ${escapeAttr(joinTotalDue)})
+              </button>
+            </div>
+          `
+          : '';
+
+        const manualSettleHtml = (!isSettled && b.user1_paid && b.user2_paid)
+          ? `
+            <div class="mpesa-bar">
+              <input id="sft_home_${b.id}" type="number" min="0" placeholder="${escapeAttr(b.home_team)} FT" style="max-width:110px;" />
+              <input id="sft_away_${b.id}" type="number" min="0" placeholder="${escapeAttr(b.away_team)} FT" style="max-width:110px;" />
+              <button class="btn-gold" style="padding:8px 12px;font-size:12px;" onclick="settleSportsBet(${b.id})">Settle FT (KES ${escapeAttr(totalPot)})</button>
+            </div>
+          `
+          : '';
+
+        const resultBadge = isSettled
+          ? `<div class="free-badge">✓ ${escapeAttr(b.status)} · Final FT: ${escapeAttr(b.home_goals)}-${escapeAttr(b.away_goals)} · Pot: KES ${escapeAttr(totalPot)}</div>`
+          : '';
+
+        return `
+          <div class="bet-card">
+            <h4>
+              Sports Bet #${escapeAttr(b.id)} · Fixture #${escapeAttr(b.fixture_id)}
+              <span class="pot-pill">Winner Takes KES ${escapeAttr(totalPot)}</span>
+              <span class="status-badge status-ON">${escapeAttr(b.status)}</span>
+            </h4>
+
+            <div class="live-scoreboard">
+              <div class="live-score-main">
+                ${escapeAttr(b.home_team)} <strong>${escapeAttr(b.home_goals ?? 0)}</strong> — <strong>${escapeAttr(b.away_goals ?? 0)}</strong> ${escapeAttr(b.away_team)}
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="live-clock-pill">${escapeAttr(b.match_clock || b.match_status || 'NS')}</span>
+                <button class="btn-outline" style="padding:5px 10px;font-size:11px;" onclick="syncLiveSportsBet(${b.id})">Refresh Live Score</button>
+              </div>
+            </div>
+
+            <div class="bet-meta">
+              <strong>User 1 (${escapeAttr(b.user1_name || 'User 1')}):</strong> ${escapeAttr(u1Team)} · KES ${escapeAttr(stake)} (${b.user1_paid ? 'Paid ✓' : 'Awaiting M-Pesa'})<br/>
+              <strong>User 2 (${escapeAttr(b.user2_name || 'Open Seat')}):</strong> ${escapeAttr(u2Team)} · KES ${escapeAttr(stake)} (${b.user2_paid ? 'Paid ✓' : 'Awaiting Opponent'})
+            </div>
+            ${resultBadge}
+            ${joinHtml}
+            ${manualSettleHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function createSportsBet() {
+      if (!authToken) {
+        return showAlert('sportsBetAlert', 'Please log in first before creating a sports bet.', true);
+      }
+
+      const fixture_id = document.getElementById('sbet_fixture_id').value.trim();
+      const pick = document.getElementById('sbet_pick').value;
+      const home_team = document.getElementById('sbet_home_team').value.trim();
+      const away_team = document.getElementById('sbet_away_team').value.trim();
+      const stake = Number(document.getElementById('sbet_stake').value);
+      const phone = document.getElementById('sbet_phone').value.trim();
+
+      try {
+        showAlert('sportsBetAlert', 'Checking fixture & sending M-Pesa stake prompt...');
+        const res = await fetch(`${API_BASE}/sports-bets`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ fixture_id, pick, home_team, away_team, stake, phone })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('sportsBetAlert', data.error || 'Failed to create sports bet.', true);
+        }
+        showAlert('sportsBetAlert', data.message);
+        await loadSportsBets();
+      } catch (err) {
+        showAlert('sportsBetAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function joinSportsBet(betId) {
+      const phone = (document.getElementById(`sjoin_phone_${betId}`)?.value || '').trim();
+      if (!phone) {
+        return showAlert('sportsBetAlert', 'Enter your M-Pesa phone number to join this sports bet.', true);
+      }
+
+      try {
+        showAlert('sportsBetAlert', 'Sending M-Pesa prompt to join sports bet...');
+        const res = await fetch(`${API_BASE}/sports-bets/${betId}/join`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ phone })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('sportsBetAlert', data.error || 'Failed to join sports bet.', true);
+        }
+        showAlert('sportsBetAlert', data.message);
+        await loadSportsBets();
+      } catch (err) {
+        showAlert('sportsBetAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function syncLiveSportsBet(betId) {
+      try {
+        const res = await fetch(`${API_BASE}/sports-bets/${betId}/live`, {
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('sportsBetAlert', data.error || 'Failed to fetch live match update.', true);
+        }
+        showAlert('sportsBetAlert', data.message);
+        await loadSportsBets();
+        if (data.settled) {
+          await refreshUserPlan();
+        }
+      } catch (err) {
+        showAlert('sportsBetAlert', 'Network error syncing live score: ' + err.message, true);
+      }
+    }
+
+    async function settleSportsBet(betId) {
+      const home_goals = document.getElementById(`sft_home_${betId}`)?.value;
+      const away_goals = document.getElementById(`sft_away_${betId}`)?.value;
+
+      try {
+        const res = await fetch(`${API_BASE}/sports-bets/${betId}/settle`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ home_goals, away_goals })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('sportsBetAlert', data.error || 'Failed to settle sports bet.', true);
+        }
+        showAlert('sportsBetAlert', data.message);
+        await loadSportsBets();
+        await refreshUserPlan();
+      } catch (err) {
+        showAlert('sportsBetAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    // Auto-refresh live scores every 45s while viewing Sports Betting tab with active sports bets
+    setInterval(() => {
+      const page5Visible = !document.getElementById('page5')?.classList.contains('hidden');
+      if (!authToken || !page5Visible || activeBettingTab !== 'sports' || document.hidden) return;
+      const activeFixtures = cachedSportsBets.filter((b) => !['SETTLED', 'REFUNDED_DRAW'].includes(b.status));
+      activeFixtures.forEach((b) => syncLiveSportsBet(b.id));
+    }, 45 * 1000);
+
+    // ==================== ANY-TOPIC 1v1 BETTING FRONTEND FUNCTIONS ====================
+    async function loadBets() {
+      const list = document.getElementById('betsList');
+      if (!authToken) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">Log in on Step 1 to create, join, or settle 1v1 bets.</p>';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/bets`, {
+          headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">${escapeAttr(data.error || 'Failed to load bets.')}</p>`;
+          return;
+        }
+        cachedBets = Array.isArray(data.bets) ? data.bets : [];
+        renderBetsList();
+      } catch (err) {
+        list.innerHTML = `<p style="color:#b91c1c;font-size:13px;">Network error: ${escapeAttr(err.message)}</p>`;
+      }
+    }
+
+    function renderBetsList() {
+      const list = document.getElementById('betsList');
+      if (!list) return;
+      if (!cachedBets.length) {
+        list.innerHTML = '<p style="color:#6b7280;font-size:13px;">No any-topic 1v1 bets yet. Post one above!</p>';
+        return;
+      }
+
+      const feeForJoiner = isLifetimeUser() ? 0 : BET_ENTRY_FEE;
+
+      list.innerHTML = cachedBets.map((b) => {
+        const stake = Number(b.stake || 500);
+        const totalPot = stake * 2;
+        const joinTotalDue = stake + feeForJoiner;
+        const isSettled = b.status === 'SETTLED' || b.status === 'REFUNDED_TIE';
+        const isParticipant = Number(b.user1_id) === Number(currentUser?.id) || Number(b.user2_id) === Number(currentUser?.id);
+
+        const joinHtml = (!b.user2_paid && Number(b.user1_id) !== Number(currentUser?.id) && !isSettled)
+          ? `
+            <div class="mpesa-bar">
+              <input id="join_phone_${b.id}" type="tel" placeholder="Your M-Pesa (07XXXXXXXX)" />
+              <button class="btn-green" style="padding:8px 14px;font-size:13px;" onclick="joinTopicBet(${b.id})">
+                Take "${escapeAttr(b.option_b)}" (Pay KES ${escapeAttr(joinTotalDue)}: KES ${escapeAttr(feeForJoiner)} fee + KES ${escapeAttr(stake)} stake)
+              </button>
+            </div>
+          `
+          : '';
+
+        const settleHtml = (!isSettled && b.user1_paid && b.user2_paid && isParticipant)
+          ? `
+            <div class="mpesa-bar">
+              <button class="btn-gold" style="padding:8px 12px;font-size:12px;" onclick="settleTopicBet(${b.id}, 'OPTION_A')">
+                "${escapeAttr(b.option_a)}" Won (Pay KES ${escapeAttr(totalPot)})
+              </button>
+              <button class="btn-green" style="padding:8px 12px;font-size:12px;" onclick="settleTopicBet(${b.id}, 'OPTION_B')">
+                "${escapeAttr(b.option_b)}" Won (Pay KES ${escapeAttr(totalPot)})
+              </button>
+              <button class="btn-outline" style="padding:8px 12px;font-size:12px;" onclick="settleTopicBet(${b.id}, 'TIE')">
+                Tie / Refund Stakes
+              </button>
+            </div>
+          `
+          : '';
+
+        const resultLine = isSettled
+          ? `<div class="free-badge">✓ ${escapeAttr(b.status)} · ${escapeAttr(b.outcome_summary || '')} · Winner Pot: KES ${escapeAttr(totalPot)}</div>`
+          : '';
+
+        return `
+          <div class="bet-card">
+            <h4>
+              Bet #${escapeAttr(b.id)}: ${escapeAttr(b.topic)}
+              <span class="pot-pill">Winner Takes KES ${escapeAttr(totalPot)}</span>
+              <span class="status-badge status-ON">${escapeAttr(b.status)}</span>
+            </h4>
+            <div class="bet-meta">
+              <strong>User 1 (${escapeAttr(b.user1_name || 'User 1')}):</strong> "${escapeAttr(b.option_a)}" · Stake KES ${escapeAttr(stake)} (${b.user1_paid ? 'Fee + Stake Paid ✓' : 'Awaiting M-Pesa'})<br/>
+              <strong>User 2 (${escapeAttr(b.user2_name || 'Open Seat')}):</strong> "${escapeAttr(b.option_b)}" · Stake KES ${escapeAttr(stake)} (${b.user2_paid ? 'Fee + Stake Paid ✓' : 'Awaiting Opponent'})
+            </div>
+            ${resultLine}
+            ${joinHtml}
+            ${settleHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function createTopicBet() {
+      if (!authToken) {
+        return showAlert('betAlert', 'Please log in first before placing a bet.', true);
+      }
+
+      const topic = document.getElementById('bet_topic').value.trim();
+      const option_a = document.getElementById('bet_option_a').value.trim();
+      const option_b = document.getElementById('bet_option_b').value.trim();
+      const stake = Number(document.getElementById('bet_stake').value);
+      const phone = document.getElementById('bet_phone').value.trim();
+
+      try {
+        showAlert('betAlert', 'Sending M-Pesa prompt for KES 100 betting fee + your stake...');
+        const res = await fetch(`${API_BASE}/bets`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ topic, option_a, option_b, stake, phone })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('betAlert', data.error || 'Could not create bet.', true);
+        }
+        showAlert('betAlert', data.message);
+        await loadBets();
+      } catch (err) {
+        showAlert('betAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function joinTopicBet(betId) {
+      const phone = (document.getElementById(`join_phone_${betId}`)?.value || '').trim();
+      if (!phone) {
+        return showAlert('betAlert', 'Enter your M-Pesa phone number to pay the KES 100 fee + stake.', true);
+      }
+
+      try {
+        showAlert('betAlert', 'Sending M-Pesa prompt to join bet...');
+        const res = await fetch(`${API_BASE}/bets/${betId}/join`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ phone })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('betAlert', data.error || 'Failed to join bet.', true);
+        }
+        showAlert('betAlert', data.message);
+        await loadBets();
+      } catch (err) {
+        showAlert('betAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    async function settleTopicBet(betId, winnerSide) {
+      try {
+        const res = await fetch(`${API_BASE}/bets/${betId}/settle`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ winner_side: winnerSide })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('betAlert', data.error || 'Failed to settle bet.', true);
+        }
+        showAlert('betAlert', data.message);
+        await loadBets();
+        await refreshUserPlan();
+      } catch (err) {
+        showAlert('betAlert', 'Network error: ' + err.message, true);
+      }
+    }
+
+    // ==================== DEAL STATUS & PAYMENT FUNCTIONS ====================
     async function updateDealStatus(dealId, targetStatus) {
       if (!authToken) {
         return showAlert('dealAlert', 'Please log in first before updating deal status.', true);
