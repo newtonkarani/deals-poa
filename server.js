@@ -14,6 +14,7 @@ const PENDING_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const SINGLE_DEAL_FEE = 200;
 const LIFETIME_PLAN_FEE = 3000;
 const BET_ENTRY_FEE = 100; // KES 100 platform fee per bettor
+const MIN_WITHDRAWAL_KES = 10;
 
 // Resolve persistent data directory safely
 const DEFAULT_DATA_DIR = __dirname;
@@ -81,6 +82,22 @@ db.serialize(() => {
       mpesa_checkout_id TEXT,
       mpesa_receipt TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS withdrawals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      phone TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      status TEXT DEFAULT 'PENDING',
+      originator_conversation_id TEXT,
+      conversation_id TEXT,
+      mpesa_receipt TEXT,
+      failure_reason TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      completed_at TEXT
     )
   `);
 
@@ -772,6 +789,195 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       });
     }
   );
+});
+
+// ==================== WALLET WITHDRAWAL (DARAJA B2C) ====================
+function refundFailedWithdrawal(withdrawalId, callback) {
+  db.get(`SELECT * FROM withdrawals WHERE id = ?`, [withdrawalId], (err, row) => {
+    if (err || !row || row.status === 'COMPLETED' || row.status === 'REFUNDED') {
+      if (callback) callback();
+      return;
+    }
+    db.run(
+      `UPDATE users SET wallet_balance = COALESCE(wallet_balance, 0) + ? WHERE id = ?`,
+      [Number(row.amount || 0), row.user_id],
+      () => {
+        db.run(
+          `UPDATE withdrawals SET status = 'REFUNDED', completed_at = ? WHERE id = ?`,
+          [new Date().toISOString(), withdrawalId],
+          () => {
+            if (callback) callback();
+          }
+        );
+      }
+    );
+  });
+}
+
+app.post('/api/wallet/withdraw', authenticateToken, async (req, res) => {
+  const amount = Math.round(Number(req.body.amount));
+  const phone = normalizeKenyaPhone(req.body.phone);
+
+  if (Number.isNaN(amount) || amount < MIN_WITHDRAWAL_KES) {
+    return res.status(400).json({ error: `Enter a valid withdrawal amount (minimum KES ${MIN_WITHDRAWAL_KES}).` });
+  }
+  if (!phone) {
+    return res.status(400).json({ error: 'Enter a valid Kenyan M-Pesa phone number (e.g. 0712345678).' });
+  }
+
+  const initiatorName = (process.env.MPESA_B2C_INITIATOR_NAME || '').trim();
+  const securityCredential = (process.env.MPESA_SECURITY_CREDENTIAL || '').trim();
+  const b2cShortcode = (process.env.MPESA_B2C_SHORTCODE || process.env.MPESA_SHORTCODE || '').trim();
+  const resultUrl = (process.env.MPESA_B2C_RESULT_URL || '').trim();
+  const timeoutUrl = (process.env.MPESA_B2C_TIMEOUT_URL || resultUrl).trim();
+  const commandId = (process.env.MPESA_B2C_COMMAND_ID || 'BusinessPayment').trim();
+
+  if (!initiatorName || !securityCredential || !b2cShortcode || !resultUrl) {
+    return res.status(503).json({
+      error: 'M-Pesa B2C withdrawal credentials are not configured yet on the server.'
+    });
+  }
+
+  // Atomically reserve balance only if wallet_balance >= amount
+  db.run(
+    `UPDATE users SET wallet_balance = wallet_balance - ? WHERE id = ? AND COALESCE(wallet_balance, 0) >= ?`,
+    [amount, req.user.id, amount],
+    async function (updErr) {
+      if (updErr) return res.status(500).json({ error: updErr.message });
+      if (this.changes === 0) {
+        return res.status(400).json({ error: 'Insufficient Winnings Wallet balance for this withdrawal.' });
+      }
+
+      db.run(
+        `INSERT INTO withdrawals (user_id, phone, amount, status) VALUES (?, ?, ?, 'PENDING')`,
+        [req.user.id, phone, amount],
+        async function (insErr) {
+          if (insErr) {
+            db.run(`UPDATE users SET wallet_balance = COALESCE(wallet_balance, 0) + ? WHERE id = ?`, [amount, req.user.id]);
+            return res.status(500).json({ error: insErr.message });
+          }
+
+          const withdrawalId = this.lastID;
+          try {
+            const { token, baseUrl } = await getDarajaAccessToken();
+            const b2cUrl =
+              (process.env.MPESA_ENV || 'sandbox').trim().toLowerCase() === 'live'
+                ? `${baseUrl}/mpesa/b2c/v3/paymentrequest`
+                : `${baseUrl}/mpesa/b2c/v1/paymentrequest`;
+
+            const b2cResp = await httpsRequestJson(b2cUrl, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+              },
+              body: {
+                OriginatorConversationID: `WD-${withdrawalId}-${Date.now()}`,
+                InitiatorName: initiatorName,
+                SecurityCredential: securityCredential,
+                CommandID: commandId,
+                Amount: amount,
+                PartyA: b2cShortcode,
+                PartyB: phone,
+                Remarks: `Deals Poa Winnings Withdrawal #${withdrawalId}`,
+                QueueTimeOutURL: timeoutUrl,
+                ResultURL: resultUrl,
+                Occasion: `Withdrawal-${withdrawalId}`
+              }
+            });
+
+            const b2cData = b2cResp.data || {};
+            if (b2cResp.status < 200 || b2cResp.status >= 300 || (b2cData.ResponseCode && b2cData.ResponseCode !== '0')) {
+              refundFailedWithdrawal(withdrawalId, () => {
+                res.status(400).json({
+                  error: b2cData.errorMessage || b2cData.ResponseDescription || 'B2C payout rejected; balance refunded.'
+                });
+              });
+              return;
+            }
+
+            db.run(
+              `UPDATE withdrawals
+               SET originator_conversation_id = ?, conversation_id = ?, status = 'PROCESSING'
+               WHERE id = ?`,
+              [b2cData.OriginatorConversationID || null, b2cData.ConversationID || null, withdrawalId]
+            );
+
+            res.json({
+              message: `Withdrawal of KES ${amount} to ${phone} is processing via M-Pesa B2C. Your wallet balance has been updated.`
+            });
+          } catch (b2cErr) {
+            refundFailedWithdrawal(withdrawalId, () => {
+              res.status(502).json({
+                error: `${b2cErr.message}. Your wallet balance has been refunded.`
+              });
+            });
+          }
+        }
+      );
+    }
+  );
+});
+
+app.post('/api/mpesa/b2c/result', (req, res) => {
+  console.log('MPESA B2C RESULT RECEIVED:', JSON.stringify(req.body));
+  const result = req.body?.Result;
+  if (result) {
+    const convId = result.ConversationID;
+    const origConvId = result.OriginatorConversationID;
+    const resultCode = Number(result.ResultCode);
+    const resultDesc = result.ResultDesc || '';
+    const params = result.ResultParameters?.ResultParameter || [];
+    const receipt = params.find((p) => p.Key === 'TransactionReceipt')?.Value || null;
+
+    db.get(
+      `SELECT * FROM withdrawals WHERE conversation_id = ? OR originator_conversation_id = ?`,
+      [convId || '', origConvId || ''],
+      (err, row) => {
+        if (row) {
+          if (resultCode === 0) {
+            db.run(
+              `UPDATE withdrawals
+               SET status = 'COMPLETED', mpesa_receipt = ?, completed_at = ?
+               WHERE id = ?`,
+              [receipt, new Date().toISOString(), row.id]
+            );
+          } else {
+            db.run(
+              `UPDATE withdrawals SET status = 'FAILED', failure_reason = ? WHERE id = ?`,
+              [resultDesc, row.id],
+              () => refundFailedWithdrawal(row.id)
+            );
+          }
+        }
+      }
+    );
+  }
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+});
+
+app.post('/api/mpesa/b2c/timeout', (req, res) => {
+  console.log('MPESA B2C TIMEOUT RECEIVED:', JSON.stringify(req.body));
+  const result = req.body?.Result || req.body;
+  const convId = result?.ConversationID;
+  const origConvId = result?.OriginatorConversationID;
+  if (convId || origConvId) {
+    db.get(
+      `SELECT id FROM withdrawals WHERE conversation_id = ? OR originator_conversation_id = ?`,
+      [convId || '', origConvId || ''],
+      (err, row) => {
+        if (row) {
+          db.run(
+            `UPDATE withdrawals SET status = 'TIMEOUT', failure_reason = 'M-Pesa B2C queue timeout' WHERE id = ?`,
+            [row.id],
+            () => refundFailedWithdrawal(row.id)
+          );
+        }
+      }
+    );
+  }
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
 
 // ==================== DEALS ROUTES ====================
