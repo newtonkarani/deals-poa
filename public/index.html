@@ -289,8 +289,9 @@
       border-radius: 12px;
       padding: 18px;
       margin: 14px 0;
-      font-size: 16px;
-      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.7;
+      font-weight: 600;
       color: var(--green-dark);
     }
     .contact-highlight a {
@@ -306,11 +307,27 @@
       border-radius: 12px;
       padding: 14px 16px;
       margin-bottom: 16px;
+    }
+    .wallet-top {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+    }
+    .withdraw-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #a7f3d0;
+      align-items: center;
+    }
+    .withdraw-bar input {
+      max-width: 190px;
+      padding: 8px 10px;
+      font-size: 13px;
     }
     .fee-summary-box {
       background: #fffbeb;
@@ -898,11 +915,19 @@
         <p class="lead">Each player pays <strong>KES 100 betting fee + their matching stake</strong> (e.g. KES 100 + KES 500 = KES 600). Use <strong>Sports Betting</strong> for live match scores and automatic Full-Time API settlement, or <strong>Any-Topic Betting</strong> for custom real-world predictions.</p>
 
         <div class="wallet-box">
-          <div>
-            <strong style="color:var(--green-dark);">Your Winnings Wallet:</strong>
-            <span id="walletBalanceDisplay" style="font-size:16px; font-weight:800; color:var(--green-mid); margin-left:6px;">KES 0</span>
+          <div class="wallet-top">
+            <div>
+              <strong style="color:var(--green-dark);">Your Winnings Wallet:</strong>
+              <span id="walletBalanceDisplay" style="font-size:16px; font-weight:800; color:var(--green-mid); margin-left:6px;">KES 0</span>
+            </div>
+            <button class="btn-outline" style="padding:7px 14px; font-size:12px;" onclick="refreshActiveBettingTab(); refreshUserPlan();">Refresh All</button>
           </div>
-          <button class="btn-outline" style="padding:7px 14px; font-size:12px;" onclick="refreshActiveBettingTab(); refreshUserPlan();">Refresh All</button>
+          <div class="withdraw-bar">
+            <input id="withdraw_amount" type="number" min="10" placeholder="Amount (KES)" />
+            <input id="withdraw_phone" type="tel" inputmode="tel" placeholder="M-Pesa (0712345678)" />
+            <button class="btn-green" style="padding:8px 14px; font-size:13px;" onclick="withdrawWinnings()">Withdraw to M-Pesa</button>
+          </div>
+          <div id="withdrawAlert" class="alert"></div>
         </div>
 
         <div class="mode-switch">
@@ -1047,15 +1072,20 @@
       <section class="card" style="margin-top: 18px;">
         <div class="kyc-pill">SUPPORT & INQUIRIES</div>
         <h2>Contact Us</h2>
-        <p class="lead">Have questions about setting up an agreement, verifying an account, or using Deals Poa KENYA? Reach out directly via email below.</p>
+        <p class="lead">Have questions about setting up an agreement, verifying an account, or using Deals Poa KENYA? Reach out directly using the details below.</p>
 
         <div class="contact-highlight">
-          For more inquiries Email : <a href="mailto:karaninewton3@gmail.com">karaninewton3@gmail.com</a>
+          <div>For more inquiries:</div>
+          <div>CEO email: <a href="mailto:karaninewton3@gmail.com">karaninewton3@gmail.com</a></div>
+          <div>CEO Instagram: <a href="https://www.instagram.com/plentykash9?knvt=cjljbjJiZ2Rmd255" target="_blank" rel="noopener noreferrer">https://www.instagram.com/plentykash9?knvt=cjljbjJiZ2Rmd255</a></div>
+          <br />
+          <div>Business email: <a href="mailto:dealspoa28@gmail.com">dealspoa28@gmail.com</a></div>
+          <div>Business Instagram: <a href="https://www.instagram.com/dealspoa28?fqnt=MXNwNXptZnh2NDBucg==" target="_blank" rel="noopener noreferrer">https://www.instagram.com/dealspoa28?fqnt=MXNwNXptZnh2NDBucg==</a></div>
         </div>
 
         <div class="btn-row">
-          <a href="mailto:karaninewton3@gmail.com?subject=Deals%20Poa%20KENYA%20Inquiry" class="btn-green" style="text-decoration:none; display:inline-block;">Send Email Now</a>
-          <button class="btn-outline" onclick="copySupportEmail()">Copy Email Address</button>
+          <a href="mailto:dealspoa28@gmail.com?subject=Deals%20Poa%20KENYA%20Inquiry" class="btn-green" style="text-decoration:none; display:inline-block;">Send Email Now</a>
+          <button class="btn-outline" onclick="copySupportEmail()">Copy Business Email</button>
           <button class="btn-outline" onclick="goToPage(1)">Back to Home</button>
         </div>
         <div id="contactAlert" class="alert"></div>
@@ -1191,13 +1221,13 @@
     }
 
     function copySupportEmail() {
-      const email = 'karaninewton3@gmail.com';
+      const email = 'dealspoa28@gmail.com';
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(email)
-          .then(() => showAlert('contactAlert', 'Copied karaninewton3@gmail.com to clipboard.'))
-          .catch(() => showAlert('contactAlert', 'Email: karaninewton3@gmail.com'));
+          .then(() => showAlert('contactAlert', 'Copied dealspoa28@gmail.com to clipboard.'))
+          .catch(() => showAlert('contactAlert', 'Email: dealspoa28@gmail.com'));
       } else {
-        showAlert('contactAlert', 'Email: karaninewton3@gmail.com');
+        showAlert('contactAlert', 'Email: dealspoa28@gmail.com');
       }
     }
 
@@ -1271,6 +1301,42 @@
           }
         }
       } catch (_) {}
+    }
+
+    async function withdrawWinnings() {
+      if (!authToken) {
+        return showAlert('withdrawAlert', 'Please log in first before withdrawing.', true);
+      }
+      const amount = Number(document.getElementById('withdraw_amount')?.value);
+      const phone = (document.getElementById('withdraw_phone')?.value || '').trim();
+
+      if (!amount || amount < 10) {
+        return showAlert('withdrawAlert', 'Enter a withdrawal amount of at least KES 10.', true);
+      }
+      if (!phone) {
+        return showAlert('withdrawAlert', 'Enter your M-Pesa phone number.', true);
+      }
+
+      try {
+        showAlert('withdrawAlert', 'Processing M-Pesa withdrawal...');
+        const res = await fetch(`${API_BASE}/wallet/withdraw`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ amount, phone })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('withdrawAlert', data.error || 'Withdrawal failed.', true);
+        }
+        showAlert('withdrawAlert', data.message);
+        document.getElementById('withdraw_amount').value = '';
+        await refreshUserPlan();
+      } catch (err) {
+        showAlert('withdrawAlert', 'Network error during withdrawal: ' + err.message, true);
+      }
     }
 
     function handleProfileClick() {
