@@ -287,6 +287,12 @@ function getEatTimestamp() {
   );
 }
 
+function getEatDateString() {
+  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${eatDate.getUTCFullYear()}-${pad(eatDate.getUTCMonth() + 1)}-${pad(eatDate.getUTCDate())}`;
+}
+
 function httpsRequestJson(urlString, { method = 'GET', headers = {}, body = null, timeoutMs = 15000 } = {}) {
   return new Promise((resolve, reject) => {
     const parsedUrl = new URL(urlString);
@@ -367,6 +373,116 @@ async function getDarajaAccessToken() {
   }
 
   return { token: data.access_token, baseUrl };
+}
+
+// Fetch live or today's selectable fixtures so users don't need to know raw Fixture IDs
+async function fetchSelectableFixtures() {
+  const provider = (process.env.SPORTS_PROVIDER || '').trim().toLowerCase();
+  const apiFootballKey = (process.env.SPORTS_API_KEY || '').trim();
+  const footballDataToken = (process.env.FOOTBALL_DATA_TOKEN || '').trim();
+
+  if (provider === 'football-data' || (!apiFootballKey && footballDataToken)) {
+    if (!footballDataToken) {
+      throw new Error('FOOTBALL_DATA_TOKEN is not configured on the server.');
+    }
+    const todayStr = getEatDateString();
+    const resp = await httpsRequestJson(
+      `https://api.football-data.org/v4/matches?dateFrom=${todayStr}&dateTo=${todayStr}`,
+      {
+        method: 'GET',
+        headers: {
+          'X-Auth-Token': footballDataToken,
+          Accept: 'application/json'
+        }
+      }
+    );
+    if (resp.status < 200 || resp.status >= 300 || !Array.isArray(resp.data?.matches)) {
+      throw new Error(resp.data?.message || 'Failed to load matches from football-data.org.');
+    }
+
+    return resp.data.matches
+      .map((m) => {
+        const rawStatus = String(m.status || 'SCHEDULED').toUpperCase();
+        const isLive = ['IN_PLAY', 'PAUSED'].includes(rawStatus);
+        return {
+          fixture_id: String(m.id || ''),
+          provider: 'football-data',
+          league: m.competition?.name || 'Football',
+          home_team: m.homeTeam?.name || 'Home',
+          away_team: m.awayTeam?.name || 'Away',
+          home_goals: Number(m.score?.fullTime?.home ?? m.score?.regularTime?.home ?? 0),
+          away_goals: Number(m.score?.fullTime?.away ?? m.score?.regularTime?.away ?? 0),
+          status: rawStatus,
+          clock: m.minute ? `${m.minute}'` : rawStatus,
+          is_live: isLive
+        };
+      })
+      .filter((f) => f.fixture_id);
+  }
+
+  if (!apiFootballKey) {
+    throw new Error('SPORTS_API_KEY (or FOOTBALL_DATA_TOKEN) is not configured yet on the server.');
+  }
+
+  const mapApiFootballItems = (items) =>
+    (Array.isArray(items) ? items : [])
+      .map((item) => {
+        const shortStatus = String(item.fixture?.status?.short || 'NS').toUpperCase();
+        const elapsed = item.fixture?.status?.elapsed;
+        const isLive = ['1H', 'HT', '2H', 'ET', 'P', 'LIVE'].includes(shortStatus);
+        const clock = ['FT', 'AET', 'PEN'].includes(shortStatus)
+          ? shortStatus
+          : elapsed
+            ? `${elapsed}'`
+            : shortStatus;
+
+        return {
+          fixture_id: String(item.fixture?.id || ''),
+          provider: 'api-football',
+          league: item.league?.name || 'Football',
+          home_team: item.teams?.home?.name || 'Home',
+          away_team: item.teams?.away?.name || 'Away',
+          home_goals: Number(item.goals?.home ?? 0),
+          away_goals: Number(item.goals?.away ?? 0),
+          status: shortStatus,
+          clock,
+          is_live: isLive
+        };
+      })
+      .filter((f) => f.fixture_id);
+
+  const liveResp = await httpsRequestJson('https://v3.football.api-sports.io/fixtures?live=all', {
+    method: 'GET',
+    headers: {
+      'x-apisports-key': apiFootballKey,
+      Accept: 'application/json'
+    }
+  });
+
+  if (liveResp.status >= 200 && liveResp.status < 300) {
+    const liveFixtures = mapApiFootballItems(liveResp.data?.response);
+    if (liveFixtures.length > 0) {
+      return liveFixtures;
+    }
+  }
+
+  const todayStr = getEatDateString();
+  const todayResp = await httpsRequestJson(
+    `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(todayStr)}`,
+    {
+      method: 'GET',
+      headers: {
+        'x-apisports-key': apiFootballKey,
+        Accept: 'application/json'
+      }
+    }
+  );
+
+  if (todayResp.status < 200 || todayResp.status >= 300) {
+    throw new Error('Failed to load fixtures from sports API.');
+  }
+
+  return mapApiFootballItems(todayResp.data?.response).slice(0, 80);
 }
 
 // Fetch live fixture data (score, status, minute/clock) from API-Football or football-data.org
@@ -872,7 +988,16 @@ app.patch('/api/deals/:id/status', authenticateToken, (req, res) => {
   });
 });
 
-// ==================== 1. SPORTS BETTING ROUTES (LIVE API + FULL-TIME SETTLEMENT) ====================
+// ==================== 1. SPORTS BETTING ROUTES (FIXTURE PICKER + LIVE API + FT SETTLEMENT) ====================
+app.get('/api/sports/fixtures', authenticateToken, async (req, res) => {
+  try {
+    const fixtures = await fetchSelectableFixtures();
+    res.json({ fixtures });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
 app.get('/api/sports-bets', authenticateToken, (req, res) => {
   db.all(`SELECT * FROM sports_bets ORDER BY id DESC`, [], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
@@ -891,7 +1016,7 @@ app.post('/api/sports-bets', authenticateToken, async (req, res) => {
     const provider = String(req.body.sport_provider || process.env.SPORTS_PROVIDER || 'api-football').trim().toLowerCase();
 
     if (!fixtureId) {
-      return res.status(400).json({ error: 'Enter the live match Fixture ID from the sports API.' });
+      return res.status(400).json({ error: 'Select a match from the dropdown or enter a Fixture ID.' });
     }
     if (!['HOME', 'AWAY'].includes(pick)) {
       return res.status(400).json({ error: 'Pick must be HOME or AWAY.' });
