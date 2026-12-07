@@ -304,8 +304,8 @@ function getEatTimestamp() {
   );
 }
 
-function getEatDateString() {
-  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
+function getEatDateString(offsetDays = 0) {
+  const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000 + offsetDays * 24 * 60 * 60 * 1000);
   const pad = (n) => String(n).padStart(2, '0');
   return `${eatDate.getUTCFullYear()}-${pad(eatDate.getUTCMonth() + 1)}-${pad(eatDate.getUTCDate())}`;
 }
@@ -392,8 +392,9 @@ async function getDarajaAccessToken() {
   return { token: data.access_token, baseUrl };
 }
 
-// Fetch live or today's selectable fixtures so users don't need to know raw Fixture IDs
-async function fetchSelectableFixtures() {
+// Fetch live, today's, or upcoming selectable fixtures so users don't need to know raw Fixture IDs
+async function fetchSelectableFixtures(mode = 'live') {
+  const normalizedMode = String(mode || 'live').trim().toLowerCase() === 'upcoming' ? 'upcoming' : 'live';
   const provider = (process.env.SPORTS_PROVIDER || '').trim().toLowerCase();
   const apiFootballKey = (process.env.SPORTS_API_KEY || '').trim();
   const footballDataToken = (process.env.FOOTBALL_DATA_TOKEN || '').trim();
@@ -402,9 +403,9 @@ async function fetchSelectableFixtures() {
     if (!footballDataToken) {
       throw new Error('FOOTBALL_DATA_TOKEN is not configured on the server.');
     }
-    const todayStr = getEatDateString();
+    const targetDate = normalizedMode === 'upcoming' ? getEatDateString(1) : getEatDateString(0);
     const resp = await httpsRequestJson(
-      `https://api.football-data.org/v4/matches?dateFrom=${todayStr}&dateTo=${todayStr}`,
+      `https://api.football-data.org/v4/matches?dateFrom=${targetDate}&dateTo=${targetDate}`,
       {
         method: 'GET',
         headers: {
@@ -429,6 +430,7 @@ async function fetchSelectableFixtures() {
           away_team: m.awayTeam?.name || 'Away',
           home_goals: Number(m.score?.fullTime?.home ?? m.score?.regularTime?.home ?? 0),
           away_goals: Number(m.score?.fullTime?.away ?? m.score?.regularTime?.away ?? 0),
+          kickoff: m.utcDate || '',
           status: rawStatus,
           clock: m.minute ? `${m.minute}'` : rawStatus,
           is_live: isLive
@@ -461,12 +463,52 @@ async function fetchSelectableFixtures() {
           away_team: item.teams?.away?.name || 'Away',
           home_goals: Number(item.goals?.home ?? 0),
           away_goals: Number(item.goals?.away ?? 0),
+          kickoff: item.fixture?.date || '',
           status: shortStatus,
           clock,
           is_live: isLive
         };
       })
       .filter((f) => f.fixture_id);
+
+  if (normalizedMode === 'upcoming') {
+    const tomorrowStr = getEatDateString(1);
+    const upcomingResp = await httpsRequestJson(
+      `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(tomorrowStr)}&status=NS`,
+      {
+        method: 'GET',
+        headers: {
+          'x-apisports-key': apiFootballKey,
+          Accept: 'application/json'
+        }
+      }
+    );
+
+    if (upcomingResp.status >= 200 && upcomingResp.status < 300) {
+      const upcomingFixtures = mapApiFootballItems(upcomingResp.data?.response);
+      if (upcomingFixtures.length > 0) {
+        return upcomingFixtures.slice(0, 80);
+      }
+    }
+
+    const todayStr = getEatDateString(0);
+    const todayNsResp = await httpsRequestJson(
+      `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(todayStr)}&status=NS`,
+      {
+        method: 'GET',
+        headers: {
+          'x-apisports-key': apiFootballKey,
+          Accept: 'application/json'
+        }
+      }
+    );
+
+    if (todayNsResp.status < 200 || todayNsResp.status >= 300) {
+      throw new Error('Failed to load upcoming fixtures from sports API.');
+    }
+
+    return mapApiFootballItems(todayNsResp.data?.response).slice(0, 80);
+  }
 
   const liveResp = await httpsRequestJson('https://v3.football.api-sports.io/fixtures?live=all', {
     method: 'GET',
@@ -483,7 +525,7 @@ async function fetchSelectableFixtures() {
     }
   }
 
-  const todayStr = getEatDateString();
+  const todayStr = getEatDateString(0);
   const todayResp = await httpsRequestJson(
     `https://v3.football.api-sports.io/fixtures?date=${encodeURIComponent(todayStr)}`,
     {
@@ -862,8 +904,8 @@ app.post('/api/wallet/withdraw', authenticateToken, async (req, res) => {
             const { token, baseUrl } = await getDarajaAccessToken();
             const b2cUrl =
               (process.env.MPESA_ENV || 'sandbox').trim().toLowerCase() === 'live'
-                ? `${baseUrl}/mpesa/b2c/v3/paymentrequest`
-                : `${baseUrl}/mpesa/b2c/v1/paymentrequest`;
+                ? `${baseUrl}/mpesa/b2c/v1/paymentrequest`
+                : `${baseUrl}/mpesa/b2c/v3/paymentrequest`;
 
             const b2cResp = await httpsRequestJson(b2cUrl, {
               method: 'POST',
@@ -1197,8 +1239,9 @@ app.patch('/api/deals/:id/status', authenticateToken, (req, res) => {
 // ==================== 1. SPORTS BETTING ROUTES (FIXTURE PICKER + LIVE API + FT SETTLEMENT) ====================
 app.get('/api/sports/fixtures', authenticateToken, async (req, res) => {
   try {
-    const fixtures = await fetchSelectableFixtures();
-    res.json({ fixtures });
+    const mode = String(req.query.mode || 'live').trim().toLowerCase() === 'upcoming' ? 'upcoming' : 'live';
+    const fixtures = await fetchSelectableFixtures(mode);
+    res.json({ mode, fixtures });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
