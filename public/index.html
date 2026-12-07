@@ -939,12 +939,15 @@
         <div id="sportsBettingPanel">
           <div class="fixture-picker-box">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-              <label for="fixtureSearchInput" style="margin:0;">Pick a Live or Today's Match (No Match ID Needed)</label>
-              <button type="button" class="btn-outline" style="padding:6px 12px; font-size:12px;" onclick="loadSelectableFixtures()">Load Live Matches</button>
+              <label for="fixtureSearchInput" style="margin:0;">Pick a Live or Upcoming Match (No Match ID Needed)</label>
+              <div class="btn-row" style="margin-top:0;">
+                <button type="button" class="btn-outline" style="padding:6px 12px; font-size:12px;" onclick="loadSelectableFixtures(false, 'live')">Load Live Matches</button>
+                <button type="button" class="btn-outline" style="padding:6px 12px; font-size:12px;" onclick="loadSelectableFixtures(false, 'upcoming')">Upcoming Matches</button>
+              </div>
             </div>
             <input id="fixtureSearchInput" type="text" placeholder="Filter by team or league (e.g. Arsenal, Man City, Premier League)..." oninput="filterFixturesDropdown()" style="margin-bottom:8px;" />
             <select id="fixtureSelect" onchange="handleFixtureDropdownChange()">
-              <option value="">-- Tap "Load Live Matches" or select a match --</option>
+              <option value="">-- Tap "Load Live Matches" or "Upcoming Matches" to select a match --</option>
             </select>
           </div>
 
@@ -1171,7 +1174,7 @@
       if (activeBettingTab === 'sports') {
         loadSportsBets();
         if (!cachedSelectableFixtures.length && authToken) {
-          loadSelectableFixtures(true);
+          loadSelectableFixtures(true, 'live');
         }
       } else {
         loadBets();
@@ -1608,10 +1611,11 @@
     }, 1000);
 
     // ==================== SPORTS BETTING FRONTEND + FIXTURE PICKER + LIVE SCOREBOARD ====================
-    async function loadSelectableFixtures(silent = false) {
+    async function loadSelectableFixtures(silent = false, mode = 'live') {
       if (!authToken) return;
+      const cleanMode = mode === 'upcoming' ? 'upcoming' : 'live';
       try {
-        const res = await fetch(`${API_BASE}/sports/fixtures`, {
+        const res = await fetch(`${API_BASE}/sports/fixtures?mode=${encodeURIComponent(cleanMode)}`, {
           headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = await res.json();
@@ -1622,11 +1626,12 @@
         cachedSelectableFixtures = Array.isArray(data.fixtures) ? data.fixtures : [];
         filterFixturesDropdown();
         if (!silent) {
+          const modeLabel = cleanMode === 'upcoming' ? 'upcoming' : "live or today's";
           showAlert(
             'sportsBetAlert',
             cachedSelectableFixtures.length
-              ? `Loaded ${cachedSelectableFixtures.length} matches. Pick one from the dropdown above.`
-              : 'No live or today fixtures returned yet. You can still type a Fixture ID manually.'
+              ? `Loaded ${cachedSelectableFixtures.length} ${modeLabel} matches. Pick one from the dropdown above.`
+              : `No ${modeLabel} fixtures returned yet. You can still type a Fixture ID manually.`
           );
         }
       } catch (err) {
